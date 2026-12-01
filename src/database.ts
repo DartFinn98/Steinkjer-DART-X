@@ -56,6 +56,7 @@ export type LiveBoardPlayer = {
 export type LiveBoard = {
   courtNumber: number
   tournamentProgressId?: string
+  refereeName?: string
   gameMode: string
   bestOfLegs: number
   legNumber: number

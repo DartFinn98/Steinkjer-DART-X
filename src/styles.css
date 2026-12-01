@@ -362,6 +362,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .live-board { display: grid; gap: 10px; padding: 14px; border: 2px solid var(--green, #175c45); border-radius: 12px; background: rgba(255, 255, 255, 0.55); }
 .live-board header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .live-board header span { color: var(--muted); font-size: 0.85rem; }
+.live-board-referee { margin: -4px 0 0; color: var(--muted); font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
 .live-board ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .live-board li { display: grid; grid-template-columns: 1fr auto auto; align-items: baseline; gap: 2px 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; }
 .live-board li.is-active { border-color: var(--green, #175c45); background: rgba(23, 92, 69, 0.12); }

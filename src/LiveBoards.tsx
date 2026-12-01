@@ -82,6 +82,7 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
     <div className="live-board-grid">
       {boards.map((board) => <article className="live-board" key={board.courtNumber}>
         <header><strong>BANE {board.courtNumber}</strong><span>{board.gameMode === 'cricket' ? 'CRICKET' : board.gameMode} · BEST AV {board.bestOfLegs} · {board.gameMode === '121' ? 'RUNDE' : 'LEGG'} {board.legNumber}</span></header>
+        {board.refereeName && <p className="live-board-referee">Dommer: {board.refereeName}</p>}
         <ul>
           {board.players.map((player, index) => {
             const active = !board.finished && index === board.activeIndex

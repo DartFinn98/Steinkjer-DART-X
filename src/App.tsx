@@ -1356,7 +1356,7 @@ function App() {
   const dartHistoryVisits = (dartHistoryPlayer?.visits ?? []).filter((visit) => visit.legNumber === dartHistoryLeg)
   const dartHistoryVisitsShown = dartHistoryVisits.slice(0, 14)
   const liveBoardActive = Boolean(session) && gamePhase !== 'setup' && players.length > 0 && gameMode !== 'stein5kamp' && !savedTournamentResultDate
-  const liveBoardKey = liveBoardActive ? JSON.stringify([courtNumber, activeTournamentMatch?.progressId, gameMode, bestOfLegs, legNumber, activePlayer, matchWinnerId, players.map((player) => [player.name, player.score, player.visits.length, player.teamId]), legsWon]) : ''
+  const liveBoardKey = liveBoardActive ? JSON.stringify([courtNumber, activeTournamentMatch?.progressId, activeTournamentRefereeName, gameMode, bestOfLegs, legNumber, activePlayer, matchWinnerId, players.map((player) => [player.name, player.score, player.visits.length, player.teamId]), legsWon]) : ''
   useEffect(() => {
     if (!liveBoardActive) return
     const timer = window.setTimeout(() => {
@@ -1366,6 +1366,7 @@ function App() {
         legNumber,
         activeIndex: activePlayer,
         finished: Boolean(matchWinnerId),
+        ...(activeTournamentMatch ? { refereeName: activeTournamentRefereeName ?? 'Ikke tildelt' } : {}),
         players: players.map((player) => {
           const points = player.visits.filter((visit) => !visit.bust).reduce((total, visit) => total + visit.total, 0)
           const darts = player.visits.reduce((total, visit) => total + visit.dartsThrown, 0)
@@ -2163,6 +2164,16 @@ function App() {
   useEffect(() => {
     if (!canUseQuickKeys) return
     function onKeyDown(event: KeyboardEvent) {
+      if (event.key === ' ') {
+        const scoreInput = document.querySelector('.score-entry .manual-score-field input')
+        if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+          || checkoutPromptOpen || document.querySelector('[role="dialog"][aria-modal="true"]')
+          || !document.querySelector('.score-entry')
+          || (event.target !== document.body && event.target !== scoreInput)) return
+        event.preventDefault()
+        recordVisit(undefined, undefined, 0)
+        return
+      }
       const score = FUNCTION_KEY_SCORES[event.key]
       if (score === undefined || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
       event.preventDefault()
@@ -3437,7 +3448,7 @@ function App() {
                 <button className="undo-visit-button" type="button" disabled={!history.length} onClick={undoVisit}><span aria-hidden="true">↶</span> Angre siste visit</button>
                 {gameMode !== 'cricket' && <><div className="quick-scores" aria-label="Hurtigvalg for besøket"><button type="button" onClick={() => { if (entryMode === 'total') { setManualDartsThrown(3); setManualVisitTotal('0', 3) } else setDarts(['MISS', 'MISS', 'MISS']); setManualBust(false); setMessage('') }}>MISS</button>{Object.entries(QUICK_VISITS).map(([score, values]) => <button key={score} type="button" onClick={() => { if (entryMode === 'total') { setManualDartsThrown(3); setManualVisitTotal(score, 3) } else setDarts(values); setManualBust(false); setMessage('') }}>{score}</button>)}</div><label className="manual-double-toggle"><input type="checkbox" checked={manualBust} onChange={(event) => setManualBust(event.target.checked)} /><span className="custom-check" aria-hidden="true" />Registrer som bust</label></>}
               </div>
-              {gameMode !== 'cricket' && <p className="quick-key-hint" hidden={Boolean(activeTournamentMatch && !tournamentOptionsOpen)}>Hurtigtaster: {Object.entries(FUNCTION_KEY_SCORES).map(([key, score]) => `${key} = ${score}`).join(' · ')}</p>}
+              {gameMode !== 'cricket' && <p className="quick-key-hint">Mellomrom = miss (0 poeng, 3 piler){!(activeTournamentMatch && !tournamentOptionsOpen) && <> · Hurtigtaster: {Object.entries(FUNCTION_KEY_SCORES).map(([key, score]) => `${key} = ${score}`).join(' · ')}</>}</p>}
               <p className="entry-message" aria-live="polite" hidden={Boolean(activeTournamentMatch && !tournamentOptionsOpen)}>{(!activeTournamentMatch && message) || (gameMode === 'cricket' ? 'Lukk alle feltene og ha minst like mange poeng som motstanderen.' : entryMode === 'total' ? 'Ved totalsum lik poengene du har igjen, markeres dobbel automatisk. Du kan endre avhukingen ved behov.' : 'Velg enkel, dobbel, trippel eller miss (bom) for hver pil.')}</p>
             </form>
           )}
