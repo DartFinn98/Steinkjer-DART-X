@@ -1,0 +1,77 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { getAvailableTournamentMatchCourt, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
+
+const participant = (signupId, poolNumber, availability = 'ready') => ({
+  signupId, playerName: signupId, poolNumber, availability, seed: null, advances: false,
+})
+const match = (id, poolNumber, playerOneSignupId, playerTwoSignupId, bracketPosition = 0) => ({
+  id, phase: 'pool', roundNumber: 0, bracketPosition, poolNumber,
+  playerOneSignupId, playerTwoSignupId, playerOneLegs: null, playerTwoLegs: null,
+  winnerSignupId: null, bestOfLegs: 3,
+})
+const tournament = () => ({
+  eventDate: '2026-01-01', cupRound: 0, createdAt: '', updatedAt: '',
+  participants: [participant('a', 1), participant('b', 1), participant('c', 1), participant('d', 2), participant('e', 2), participant('f', 6), participant('g', 6)],
+  matches: [match('other', 2, 'd', 'e'), match('shared', 6, 'f', 'g'), match('preferred', 1, 'a', 'b')],
+})
+
+test('baner fordeles på alle fem banene og deretter på nytt', () => {
+  const t = tournament()
+  assert.equal(getTournamentMatchCourtNumber(t, match('five', 5, 'a', 'b')), 5)
+  assert.equal(getTournamentMatchCourtNumber(t, t.matches[1]), 1)
+})
+
+test('neste kamp velges på samme bane og helst i samme pulje, selv om andre kamper pågår', () => {
+  const t = tournament()
+  t.matches[0].inProgress = { courtNumber: 2 }
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'preferred')
+  t.participants[0].availability = 'pause'
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'shared')
+  t.participants[5].availability = 'not-arrived'
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1), null)
+})
+
+test('neste kamp tilbys ikke på opptatt eller uavklart bane, eller når en spiller er opptatt', () => {
+  const t = tournament()
+  t.matches[0].inProgress = { courtNumber: 1 }
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1), null)
+  t.matches[0].inProgress = {}
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1), null)
+  t.matches[0] = { ...t.matches[0], playerOneSignupId: 'a', inProgress: { courtNumber: 2 } }
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'shared')
+})
+
+test('puljedommer foreslås også til siste kamp og må være tilgjengelig', () => {
+  const t = tournament()
+  const target = t.matches[2]
+  assert.equal(getTournamentMatchRefereeSignupId(t, target), 'c')
+  t.participants[2].availability = 'pause'
+  assert.equal(getTournamentMatchRefereeSignupId(t, target), null)
+  target.inProgress = { refereeSignupId: 'c' }
+  assert.equal(getTournamentMatchRefereeSignupId(t, target), 'c')
+})
+
+test('puljens valgte standardbane brukes, men ledig reservebane kan brukes når den er opptatt', () => {
+  const t = tournament()
+  t.poolCourts = { 1: 3 }
+  const target = t.matches[2]
+  assert.equal(getTournamentMatchCourtNumber(t, target), 3)
+  assert.equal(getAvailableTournamentMatchCourt(t, target), 3)
+  t.matches[0].inProgress = { courtNumber: 3 }
+  assert.equal(getAvailableTournamentMatchCourt(t, target), 1)
+  t.matches[0].inProgress = {}
+  assert.equal(getAvailableTournamentMatchCourt(t, target), null)
+})
+
+test('neste kamp fra samme pulje kan startes på ledig reservebane mens en annen puljekamp pågår', () => {
+  const t = tournament()
+  t.participants.push(participant('h', 1))
+  const ongoing = match('ongoing', 1, 'a', 'b')
+  ongoing.inProgress = { courtNumber: 1 }
+  t.matches = [ongoing, match('busy-player', 1, 'a', 'c'), match('ready', 1, 'c', 'h')]
+  assert.equal(getNextTournamentMatchForCourt(t, 2, 1)?.id, 'ready')
+  assert.equal(getAvailableTournamentMatchCourt(t, t.matches[2]), 2)
+  ongoing.inProgress.courtNumber = 2
+  assert.equal(getNextTournamentMatchForCourt(t, 2, 1), null)
+})

@@ -37,6 +37,70 @@ create table if not exists public.club_tournaments (
   updated_at timestamptz not null default now()
 );
 
+alter table public.club_tournaments
+  add column if not exists pool_courts jsonb not null default '{}'::jsonb;
+
+create or replace function public.set_club_tournament_pool_court(target_event_date date, target_pool integer, target_court integer)
+returns public.club_tournaments
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  tournament_row public.club_tournaments%rowtype;
+begin
+  if not public.is_club_admin() then
+    raise exception 'Administrator access required' using errcode = '42501';
+  end if;
+  select * into tournament_row from public.club_tournaments where event_date = target_event_date for update;
+  if not found then raise exception 'Turneringen ble ikke funnet.'; end if;
+  if target_pool is null or target_court is null or target_court not between 1 and 5
+    or not exists (select 1 from jsonb_array_elements(tournament_row.participants) as p(value)
+      where p.value ->> 'poolNumber' = target_pool::text) then
+    raise exception 'Ugyldig pulje eller bane.';
+  end if;
+  update public.club_tournaments
+    set pool_courts = jsonb_set(pool_courts, array[target_pool::text], to_jsonb(target_court), true), updated_at = now()
+    where event_date = target_event_date returning * into tournament_row;
+  return tournament_row;
+end;
+$$;
+
+create or replace function public.move_club_tournament_match_court(target_event_date date, target_match_id text, target_court integer)
+returns public.club_tournaments
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  tournament_row public.club_tournaments%rowtype;
+  match_position integer;
+begin
+  if not public.is_club_admin() then
+    raise exception 'Administrator access required' using errcode = '42501';
+  end if;
+  if target_court is null or target_court not between 1 and 5 then raise exception 'Ugyldig bane.'; end if;
+  select * into tournament_row from public.club_tournaments where event_date = target_event_date for update;
+  if not found then raise exception 'Turneringen ble ikke funnet.'; end if;
+  select (item.ordinality - 1)::integer into match_position
+    from jsonb_array_elements(tournament_row.matches) with ordinality as item(value, ordinality)
+    where item.value ->> 'id' = target_match_id and item.value ? 'inProgress';
+  if match_position is null then raise exception 'Kampen er ikke lenger pågående.'; end if;
+  if exists (select 1 from jsonb_array_elements(tournament_row.matches) as item(value)
+    where item.value ->> 'id' <> target_match_id and item.value #>> '{inProgress,courtNumber}' = target_court::text) then
+    raise exception 'Denne banen er allerede tildelt en pågående kamp.';
+  end if;
+  update public.club_tournaments
+    set matches = jsonb_set(matches, array[match_position::text, 'inProgress', 'courtNumber'], to_jsonb(target_court)),
+        updated_at = now()
+    where event_date = target_event_date returning * into tournament_row;
+  return tournament_row;
+end;
+$$;
+
+revoke all on function public.set_club_tournament_pool_court(date, integer, integer) from public;
+revoke all on function public.move_club_tournament_match_court(date, text, integer) from public;
+grant execute on function public.set_club_tournament_pool_court(date, integer, integer) to authenticated;
+grant execute on function public.move_club_tournament_match_court(date, text, integer) to authenticated;
+
 create or replace function public.enforce_unique_tournament_courts()
 returns trigger
 language plpgsql
@@ -435,6 +499,9 @@ begin
       or coalesce(progress ->> 'progressId', '') = '' then
       raise exception 'Ugyldig kampframdrift.';
     end if;
+    if match_data #> '{inProgress,courtNumber}' is not null then
+      progress := jsonb_set(progress, '{courtNumber}', match_data #> '{inProgress,courtNumber}', true);
+    end if;
     if coalesce(progress ->> 'courtNumber', '') <> ''
       and (
         (progress ->> 'courtNumber') !~ '^[1-5]$'
@@ -453,6 +520,23 @@ begin
       where active_match.value ? 'inProgress'
     ) >= 5 then
       raise exception 'Alle fem banene er i bruk. Vent til en kamp er ferdig.';
+    end if;
+    if not (match_data ? 'inProgress') and (
+      exists (
+        select 1 from jsonb_array_elements(tournament_row.matches) as active_match(value)
+        where active_match.value ? 'inProgress'
+          and (
+            active_match.value ->> 'playerOneSignupId' in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
+            or active_match.value ->> 'playerTwoSignupId' in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
+          )
+      )
+      or exists (
+        select 1 from jsonb_array_elements(tournament_row.participants) as participant(value)
+        where participant.value ->> 'signupId' in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
+          and coalesce(participant.value ->> 'availability', 'ready') <> 'ready'
+      )
+    ) then
+      raise exception 'Begge spillerne må være klare og ikke spille en annen kamp.';
     end if;
     if coalesce(match_data #>> '{inProgress,progressId}', '') <> ''
       and (match_data #>> '{inProgress,progressId}') <> (progress ->> 'progressId') then
@@ -511,6 +595,12 @@ begin
       when player_one_legs > player_two_legs then match_data ->> 'playerOneSignupId'
       else match_data ->> 'playerTwoSignupId'
     end;
+    if coalesce(match_data #>> '{inProgress,refereeSignupId}', '') <> '' then
+      match_data := jsonb_set(match_data, '{refereeSignupId}', match_data #> '{inProgress,refereeSignupId}', true);
+    end if;
+    if match_data #> '{inProgress,courtNumber}' is not null then
+      match_data := jsonb_set(match_data, '{courtNumber}', match_data #> '{inProgress,courtNumber}', true);
+    end if;
     match_data := (match_data - 'inProgress') || jsonb_build_object(
       'playerOneLegs', player_one_legs,
       'playerTwoLegs', player_two_legs,
@@ -869,6 +959,37 @@ create table if not exists public.live_boards (
   payload jsonb not null,
   updated_at timestamptz not null default now()
 );
+
+create or replace function public.publish_club_tournament_live_board(
+  target_event_date date, target_match_id text, target_progress_id text, target_court integer, board_payload jsonb
+)
+returns void
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  tournament_row public.club_tournaments%rowtype;
+begin
+  if not public.is_club_admin() then
+    raise exception 'Administrator access required' using errcode = '42501';
+  end if;
+  select * into tournament_row from public.club_tournaments where event_date = target_event_date for update;
+  if not found or not exists (
+    select 1 from jsonb_array_elements(tournament_row.matches) as item(value)
+    where item.value ->> 'id' = target_match_id
+      and (coalesce(item.value #>> '{inProgress,progressId}', '') = ''
+        or item.value #>> '{inProgress,progressId}' = target_progress_id)
+      and item.value #>> '{inProgress,courtNumber}' = target_court::text
+  ) then
+    raise exception 'Kampen er flyttet eller ikke lenger aktiv.';
+  end if;
+  insert into public.live_boards (court_number, payload, updated_at)
+    values (target_court, board_payload, now())
+    on conflict (court_number) do update set payload = excluded.payload, updated_at = excluded.updated_at;
+end;
+$$;
+revoke all on function public.publish_club_tournament_live_board(date, text, text, integer, jsonb) from public;
+grant execute on function public.publish_club_tournament_live_board(date, text, text, integer, jsonb) to authenticated;
 
 alter table public.live_boards enable row level security;
 

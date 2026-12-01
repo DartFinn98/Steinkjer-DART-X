@@ -55,6 +55,7 @@ export type LiveBoardPlayer = {
 
 export type LiveBoard = {
   courtNumber: number
+  tournamentProgressId?: string
   gameMode: string
   bestOfLegs: number
   legNumber: number
@@ -64,14 +65,26 @@ export type LiveBoard = {
   updatedAt: string
 }
 
-export async function publishLiveBoard(courtNumber: number, board: Omit<LiveBoard, 'courtNumber' | 'updatedAt'>) {
+export async function publishLiveBoard(courtNumber: number, board: Omit<LiveBoard, 'courtNumber' | 'updatedAt'>, tournament?: { eventDate: string; matchId: string; progressId: string }) {
   if (!supabase) return
-  await supabase.from('live_boards').upsert({ court_number: courtNumber, payload: board, updated_at: new Date().toISOString() })
+  if (tournament) {
+    const { error } = await supabase.rpc('publish_club_tournament_live_board', {
+      target_event_date: tournament.eventDate, target_match_id: tournament.matchId, target_progress_id: tournament.progressId,
+      target_court: courtNumber, board_payload: { ...board, tournamentProgressId: tournament.progressId },
+    })
+    if (error) throw error
+  } else {
+    const { error } = await supabase.from('live_boards').upsert({ court_number: courtNumber, payload: board, updated_at: new Date().toISOString() })
+    if (error) throw error
+  }
 }
 
-export async function clearLiveBoard(courtNumber: number) {
+export async function clearLiveBoard(courtNumber: number, tournamentProgressId?: string) {
   if (!supabase) return
-  await supabase.from('live_boards').delete().eq('court_number', courtNumber)
+  let query = supabase.from('live_boards').delete().eq('court_number', courtNumber)
+  if (tournamentProgressId) query = query.eq('payload->>tournamentProgressId', tournamentProgressId)
+  const { error } = await query
+  if (error) throw error
 }
 
 export async function deleteLiveBoard(courtNumber: number) {
@@ -174,6 +187,7 @@ export type TournamentMatch = {
   playerTwoLegs: number | null
   winnerSignupId: string | null
   refereeSignupId?: string
+  courtNumber?: 1 | 2 | 3 | 4 | 5
   poolMeeting?: 1 | 2
   bestOfLegs: 3 | 5 | 7 | 9
   playerStats?: TournamentPlayerMatchStats[]
@@ -184,6 +198,7 @@ export type ClubTournament = {
   eventDate: string
   participants: TournamentParticipant[]
   matches: TournamentMatch[]
+  poolCourts?: Record<string, 1 | 2 | 3 | 4 | 5>
   cupRound: number
   createdAt: string
   updatedAt: string
@@ -747,13 +762,14 @@ export async function loadClubTournaments(): Promise<ClubTournament[]> {
   if (!supabase) throw new Error('Supabase er ikke konfigurert.')
   const { data, error } = await supabase
     .from('club_tournaments')
-    .select('event_date, participants, matches, cup_round, created_at, updated_at')
+    .select('event_date, participants, matches, pool_courts, cup_round, created_at, updated_at')
     .order('event_date', { ascending: true })
   if (error) throw error
   return (data ?? []).map((tournament) => ({
     eventDate: tournament.event_date,
     participants: tournament.participants as TournamentParticipant[],
     matches: tournament.matches as TournamentMatch[],
+    poolCourts: tournament.pool_courts as ClubTournament['poolCourts'],
     cupRound: tournament.cup_round,
     createdAt: tournament.created_at,
     updatedAt: tournament.updated_at,
@@ -764,6 +780,7 @@ type ClubTournamentRow = {
   event_date: string
   participants: TournamentParticipant[]
   matches: TournamentMatch[]
+  pool_courts: ClubTournament['poolCourts']
   cup_round: number
   created_at: string
   updated_at: string
@@ -774,10 +791,35 @@ function mapClubTournamentRow(row: ClubTournamentRow): ClubTournament {
     eventDate: row.event_date,
     participants: row.participants,
     matches: row.matches,
+    poolCourts: row.pool_courts,
     cupRound: row.cup_round,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+}
+
+export async function setTournamentPoolCourt(eventDate: string, poolNumber: number, courtNumber: 1 | 2 | 3 | 4 | 5): Promise<ClubTournament> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  if (!navigator.onLine) throw new Error('Du må være på nett for å endre puljens bane.')
+  const { data, error } = await supabase.rpc('set_club_tournament_pool_court', {
+    target_event_date: eventDate, target_pool: poolNumber, target_court: courtNumber,
+  })
+  if (error) throw error
+  const row = Array.isArray(data) ? data.length === 1 ? data[0] : null : data
+  if (!row || typeof row !== 'object') throw new Error('Supabase returnerte ikke oppdatert puljebane.')
+  return mapClubTournamentRow(row as ClubTournamentRow)
+}
+
+export async function moveTournamentMatchCourt(eventDate: string, matchId: string, courtNumber: 1 | 2 | 3 | 4 | 5): Promise<ClubTournament> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  if (!navigator.onLine) throw new Error('Du må være på nett for å flytte kampen.')
+  const { data, error } = await supabase.rpc('move_club_tournament_match_court', {
+    target_event_date: eventDate, target_match_id: matchId, target_court: courtNumber,
+  })
+  if (error) throw error
+  const row = Array.isArray(data) ? data.length === 1 ? data[0] : null : data
+  if (!row || typeof row !== 'object') throw new Error('Supabase returnerte ikke oppdatert kampbane.')
+  return mapClubTournamentRow(row as ClubTournamentRow)
 }
 
 async function updateTournamentMatch(
@@ -899,6 +941,7 @@ export async function saveClubTournament(tournament: ClubTournament): Promise<vo
     event_date: tournament.eventDate,
     participants: tournament.participants,
     matches: tournament.matches,
+    pool_courts: tournament.poolCourts ?? {},
     cup_round: tournament.cupRound,
     updated_at: new Date().toISOString(),
   }, { onConflict: 'event_date' })
