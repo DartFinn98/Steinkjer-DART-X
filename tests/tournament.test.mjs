@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { drawClubPools, getAvailableTournamentMatchCourt, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
+import { drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
 
 const participant = (signupId, poolNumber, availability = 'ready') => ({
   signupId, playerName: signupId, poolNumber, availability, seed: null, advances: false,
@@ -50,6 +50,38 @@ test('puljedommer foreslås også til siste kamp og må være tilgjengelig', () 
   assert.equal(getTournamentMatchRefereeSignupId(t, target), null)
   target.inProgress = { refereeSignupId: 'c' }
   assert.equal(getTournamentMatchRefereeSignupId(t, target), 'c')
+})
+
+test('en aktiv dommer kan ikke spille eller dømme en annen kamp, men blir ledig etterpå', () => {
+  const t = tournament()
+  t.matches[0].inProgress = { courtNumber: 2, refereeSignupId: 'c' }
+  t.matches.push(match('referee-playing', 1, 'c', 'a', 1))
+  assert.equal(getBusyTournamentSignupIds(t).has('c'), true)
+  assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'preferred')
+  assert.equal(getTournamentMatchRefereeSignupId(t, t.matches[2]), null)
+  t.matches[2].inProgress = { courtNumber: 1, refereeSignupId: null }
+  assert.equal(getNextTournamentMatchForCourt(t, 3, 1), null)
+  delete t.matches[2].inProgress
+  delete t.matches[0].inProgress
+  t.matches[0].winnerSignupId = 'd'
+  assert.equal(getBusyTournamentSignupIds(t).has('c'), false)
+  assert.equal(getTournamentMatchRefereeSignupId(t, t.matches[2]), 'c')
+})
+
+test('cupdommer må være ledig, og en kamp uten dommer beholder ikke et gammelt forslag', () => {
+  const t = tournament()
+  const cup = { ...match('cup', null, 'a', 'b'), phase: 'cup', refereeSignupId: 'c' }
+  t.matches.push(cup)
+  assert.equal(getTournamentMatchRefereeSignupId(t, cup), 'c')
+  t.matches[0].inProgress = { courtNumber: 2, refereeSignupId: 'c' }
+  assert.equal(getTournamentMatchRefereeSignupId(t, cup), null)
+  cup.inProgress = { courtNumber: 1, refereeSignupId: null }
+  delete t.matches[0].inProgress
+  assert.equal(getTournamentMatchRefereeSignupId(t, cup), null)
+  assert.equal(getActiveTournamentRefereeSignupIds(t).has('c'), false)
+  delete cup.inProgress.refereeSignupId
+  assert.equal(getTournamentMatchRefereeSignupId(t, cup), 'c')
+  assert.equal(getActiveTournamentRefereeSignupIds(t).has('c'), true)
 })
 
 test('puljens valgte standardbane brukes ikke automatisk når den er opptatt', () => {

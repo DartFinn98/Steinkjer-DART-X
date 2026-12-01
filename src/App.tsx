@@ -13,7 +13,7 @@ import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
 import { applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
-import { createNextCupRound, drawClubPools, getAvailableTournamentMatchCourt, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
+import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
 
 type DartInputs = [string, string, string]
 type ScoredDart = { points: number; isDouble: boolean; target: number | null; marks: number }
@@ -207,6 +207,8 @@ function TournamentBoard({
     ? cupMatches.filter((match) => match.roundNumber === tournament.cupRound)
     : poolMatches
   const activeSignupIds = new Set(activeMatches.flatMap((match) => [match.playerOneSignupId, match.playerTwoSignupId].filter((id): id is string => id !== null)))
+  const activeRefereeIds = tournament ? getActiveTournamentRefereeSignupIds(tournament) : new Set<string>()
+  const busySignupIds = tournament ? getBusyTournamentSignupIds(tournament) : new Set<string>()
   const matchesPlayed = new Map<string, number>()
   const participantById = new Map((tournament?.participants ?? []).map((participant) => [participant.signupId, participant]))
   const isMatchCourtAvailable = (match: TournamentMatch) => {
@@ -229,9 +231,9 @@ function TournamentBoard({
       const firstParticipants = [participantById.get(first.playerOneSignupId), participantById.get(first.playerTwoSignupId!)]
       const secondParticipants = [participantById.get(second.playerOneSignupId), participantById.get(second.playerTwoSignupId!)]
       const firstReady = firstParticipants.every((participant) => (participant?.availability ?? 'ready') === 'ready')
-        && !activeSignupIds.has(first.playerOneSignupId) && !activeSignupIds.has(first.playerTwoSignupId!)
+        && !busySignupIds.has(first.playerOneSignupId) && !busySignupIds.has(first.playerTwoSignupId!)
       const secondReady = secondParticipants.every((participant) => (participant?.availability ?? 'ready') === 'ready')
-        && !activeSignupIds.has(second.playerOneSignupId) && !activeSignupIds.has(second.playerTwoSignupId!)
+        && !busySignupIds.has(second.playerOneSignupId) && !busySignupIds.has(second.playerTwoSignupId!)
       if (firstReady !== secondReady) return firstReady ? -1 : 1
       const firstCourtAvailable = isMatchCourtAvailable(first)
       const secondCourtAvailable = isMatchCourtAvailable(second)
@@ -255,8 +257,8 @@ function TournamentBoard({
     const second = participantById.get(match.playerTwoSignupId!)
     return (first?.availability ?? 'ready') === 'ready'
       && (second?.availability ?? 'ready') === 'ready'
-      && !activeSignupIds.has(match.playerOneSignupId)
-      && !activeSignupIds.has(match.playerTwoSignupId!)
+      && !busySignupIds.has(match.playerOneSignupId)
+      && !busySignupIds.has(match.playerTwoSignupId!)
       && isMatchCourtAvailable(match)
   })
   const formatWaitTime = (readySince: string | undefined) => {
@@ -386,13 +388,15 @@ function TournamentBoard({
           <ul className="tournament-readiness-list" aria-label="Spillerklarhet">
             {(tournament?.participants ?? []).map((participant) => {
               const isPlaying = activeSignupIds.has(participant.signupId)
+              const isRefereeing = activeRefereeIds.has(participant.signupId)
+              const isBusy = isPlaying || isRefereeing
               const availability = participant.availability ?? 'ready'
               return <li key={participant.signupId}>
-                <span><strong>{participant.playerName}</strong><small>{isPlaying ? 'Spiller nå' : availability === 'not-arrived' ? 'Ikke sjekket inn' : availability === 'pause' ? 'Tar pause' : formatWaitTime(participant.readySince)}</small></span>
+                <span><strong>{participant.playerName}</strong><small>{isPlaying ? 'Spiller nå' : isRefereeing ? 'Dømmer nå' : availability === 'not-arrived' ? 'Ikke sjekket inn' : availability === 'pause' ? 'Tar pause' : formatWaitTime(participant.readySince)}</small></span>
                 {isAdmin && <div className="tournament-readiness-actions">
-                  {availability !== 'ready' && <button type="button" disabled={busy || isPlaying} onClick={() => onReadinessChange(participant.signupId, 'ready')}>Klar</button>}
-                  <button type="button" disabled={busy || isPlaying || availability === 'pause'} aria-pressed={!isPlaying && availability === 'pause'} onClick={() => onReadinessChange(participant.signupId, 'pause')}>Pause</button>
-                  <button type="button" disabled={busy || isPlaying || availability === 'not-arrived'} aria-pressed={!isPlaying && availability === 'not-arrived'} onClick={() => onReadinessChange(participant.signupId, 'not-arrived')}>Ikke møtt</button>
+                  {availability !== 'ready' && <button type="button" disabled={busy || isBusy} onClick={() => onReadinessChange(participant.signupId, 'ready')}>Klar</button>}
+                  <button type="button" disabled={busy || isBusy || availability === 'pause'} aria-pressed={!isBusy && availability === 'pause'} onClick={() => onReadinessChange(participant.signupId, 'pause')}>Pause</button>
+                  <button type="button" disabled={busy || isBusy || availability === 'not-arrived'} aria-pressed={!isBusy && availability === 'not-arrived'} onClick={() => onReadinessChange(participant.signupId, 'not-arrived')}>Ikke møtt</button>
                 </div>}
               </li>
             })}
@@ -408,14 +412,15 @@ function TournamentBoard({
             ? <ol>{queuedMatches.map((match) => {
               const matchCourt = selectedMatchCourts[match.id] ?? getAvailableTournamentMatchCourt(tournament, match)
               const matchCourtAvailable = matchCourt !== null && !assignedBoards.has(matchCourt) && unassignedActiveMatches.length === 0
-              const playersBusy = activeSignupIds.has(match.playerOneSignupId) || activeSignupIds.has(match.playerTwoSignupId!)
+              const playersBusy = busySignupIds.has(match.playerOneSignupId) || busySignupIds.has(match.playerTwoSignupId!)
+              const playerRefereeing = activeRefereeIds.has(match.playerOneSignupId) || activeRefereeIds.has(match.playerTwoSignupId!)
               const unavailablePlayer = [participantById.get(match.playerOneSignupId), participantById.get(match.playerTwoSignupId!)]
                 .find((participant) => participant?.availability === 'not-arrived' || participant?.availability === 'pause')
               return <li key={match.id}>
               <span>
                 {match.phase === 'pool' ? `Pulje ${match.poolNumber}${poolMeetingLabel(match)}` : getRoundLabel(match.roundNumber, cupMatches.filter((item) => item.roundNumber === match.roundNumber).length)} · {participantName(match.playerOneSignupId)} – {participantName(match.playerTwoSignupId!)}
                 <small>{matchCourt ? `Bane ${matchCourt} · ` : ''}{playersBusy
-                  ? 'Spiller opptatt på en annen bane'
+                  ? playerRefereeing ? 'Spiller dømmer en pågående kamp' : 'Spiller opptatt på en annen bane'
                   : unavailablePlayer?.availability === 'not-arrived'
                     ? `${unavailablePlayer.playerName} er ikke sjekket inn`
                     : unavailablePlayer?.availability === 'pause'
@@ -427,7 +432,7 @@ function TournamentBoard({
                   ? `Dommer: ${participantName(getTournamentMatchRefereeSignupId(tournament, match)!)}`
                   : 'Dommer: Ikke tildelt'}</strong>
               </span>
-              {isAdmin && <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${participantName(match.playerOneSignupId)} mot ${participantName(match.playerTwoSignupId!)}`} disabled={busy || unassignedActiveMatches.length > 0} value={matchCourt ?? ''} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setSelectedMatchCourts((current) => ({ ...current, [match.id]: court })) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={assignedBoards.has(court)}>Bane {court}{assignedBoards.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className={`tournament-play-button${recommendedMatch?.id === match.id ? ' is-recommended' : ''}`} type="button" disabled={busy || !canStartQueuedMatches || !matchCourtAvailable || playersBusy || (participantById.get(match.playerOneSignupId)?.availability !== undefined && participantById.get(match.playerOneSignupId)?.availability !== 'ready') || (participantById.get(match.playerTwoSignupId!)?.availability !== undefined && participantById.get(match.playerTwoSignupId!)?.availability !== 'ready')} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{unassignedActiveMatches.length > 0 ? 'Tildel aktive baner først' : playersBusy ? 'Spiller opptatt' : !matchCourtAvailable ? 'Velg en ledig bane' : unavailablePlayer ? 'Sjekk spillerstatus' : `Start på bane ${matchCourt}`}</button></div>}
+              {isAdmin && <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${participantName(match.playerOneSignupId)} mot ${participantName(match.playerTwoSignupId!)}`} disabled={busy || unassignedActiveMatches.length > 0} value={matchCourt ?? ''} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setSelectedMatchCourts((current) => ({ ...current, [match.id]: court })) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={assignedBoards.has(court)}>Bane {court}{assignedBoards.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className={`tournament-play-button${recommendedMatch?.id === match.id ? ' is-recommended' : ''}`} type="button" disabled={busy || !canStartQueuedMatches || !matchCourtAvailable || playersBusy || (participantById.get(match.playerOneSignupId)?.availability !== undefined && participantById.get(match.playerOneSignupId)?.availability !== 'ready') || (participantById.get(match.playerTwoSignupId!)?.availability !== undefined && participantById.get(match.playerTwoSignupId!)?.availability !== 'ready')} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{unassignedActiveMatches.length > 0 ? 'Tildel aktive baner først' : playerRefereeing ? 'Spiller dømmer nå' : playersBusy ? 'Spiller opptatt' : !matchCourtAvailable ? 'Velg en ledig bane' : unavailablePlayer ? 'Sjekk spillerstatus' : `Start på bane ${matchCourt}`}</button></div>}
             </li>
             })}</ol>
             : <p>{tournamentFinished ? 'Turneringen er ferdig.' : 'Ingen flere kamper venter i denne runden.'}</p>}
@@ -648,9 +653,12 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
   const occupiedCourts = new Set(activeMatches.flatMap((item) => item.inProgress?.courtNumber ? [item.inProgress.courtNumber] : []))
   const hasUnassignedCourt = activeMatches.some((item) => !item.inProgress?.courtNumber)
   const matchCourt = chosenCourt ?? getAvailableTournamentMatchCourt(tournament, match)
+  const busySignupIds = getBusyTournamentSignupIds(tournament)
   const matchPlayersReady = [match.playerOneSignupId, match.playerTwoSignupId].every((id) =>
     id !== null && tournament.participants.some((participant) => participant.signupId === id && (participant.availability ?? 'ready') === 'ready')
-      && !activeMatches.some((item) => item.playerOneSignupId === id || item.playerTwoSignupId === id))
+      && !busySignupIds.has(id))
+  const playerRefereeing = [match.playerOneSignupId, match.playerTwoSignupId].some((id) =>
+    id !== null && getActiveTournamentRefereeSignupIds(tournament).has(id))
   const refereeSignupId = getTournamentMatchRefereeSignupId(tournament, match)
   const refereeName = refereeSignupId
     ? tournament.participants.find((participant) => participant.signupId === refereeSignupId)?.playerName
@@ -703,7 +711,7 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
           </div>
           : <small className="tournament-result-locked">Låst etter at neste cupfase er startet.</small>)}</div>
       : isAdmin && match.playerTwoSignupId && match.inProgress ? <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett kampen · {progressScore} legg</button>
-        : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>Spill kamp på poengtavla</button></div>
+        : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{playerRefereeing ? 'Spiller dømmer nå' : 'Spill kamp på poengtavla'}</button></div>
         : <span className="tournament-match-pending">{isAdmin && !canPlayMatch ? 'Avslutt pågående kamp først' : 'Venter på resultat'}</span>}
   </li>
 }
@@ -1630,7 +1638,9 @@ function App() {
     const progress: TournamentMatchProgress = {
       progressId: activeTournamentMatch.progressId,
       courtNumber,
-      refereeSignupId: savedMatch?.inProgress?.refereeSignupId ?? savedMatch?.refereeSignupId,
+      refereeSignupId: savedMatch?.inProgress?.refereeSignupId === undefined
+        ? savedMatch?.refereeSignupId
+        : savedMatch.inProgress.refereeSignupId,
       players,
       activePlayer,
       legsWon,
@@ -2652,10 +2662,10 @@ function App() {
       if (tournamentOverride) setTournamentMatchMessage(errorMessage)
       return
     }
-    if ([participantOne, participantTwo].some((participant) => (participant.availability ?? 'ready') !== 'ready')
-      || tournament.matches.some((item) => item.inProgress && [item.playerOneSignupId, item.playerTwoSignupId]
-        .some((signupId) => signupId === participantOne.signupId || signupId === participantTwo.signupId))) {
-      const errorMessage = 'Begge spillerne må være klare og ikke spille en annen kamp.'
+    const busySignupIds = getBusyTournamentSignupIds(tournament)
+    if ([participantOne, participantTwo].some((participant) => (participant.availability ?? 'ready') !== 'ready'
+      || busySignupIds.has(participant.signupId))) {
+      const errorMessage = 'Begge spillerne må være klare og kan ikke spille eller dømme en annen kamp.'
       showTournamentError(errorMessage)
       if (tournamentOverride) setTournamentMatchMessage(errorMessage)
       return
@@ -2676,7 +2686,7 @@ function App() {
     const initialProgress: TournamentMatchProgress = {
       progressId: activeMatch.progressId,
       courtNumber: assignedCourt,
-      refereeSignupId: getTournamentMatchRefereeSignupId(tournament, match) ?? undefined,
+      refereeSignupId: getTournamentMatchRefereeSignupId(tournament, match),
       players: matchPlayers,
       activePlayer: 0,
       legsWon: { [playerOneId]: 0, [playerTwoId]: 0 },

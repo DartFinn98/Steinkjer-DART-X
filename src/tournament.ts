@@ -358,10 +358,30 @@ export function getAvailableTournamentMatchCourt(tournament: ClubTournament, mat
   return occupied.has(preferred) ? null : preferred
 }
 
+export function getActiveTournamentRefereeSignupIds(tournament: ClubTournament): Set<string> {
+  return new Set(tournament.matches.flatMap((match) => {
+    if (!match.inProgress) return []
+    const referee = match.inProgress.refereeSignupId === undefined
+      ? match.refereeSignupId
+      : match.inProgress.refereeSignupId
+    return referee ? [referee] : []
+  }))
+}
+
+export function getBusyTournamentSignupIds(tournament: ClubTournament): Set<string> {
+  const busy = getActiveTournamentRefereeSignupIds(tournament)
+  for (const match of tournament.matches) {
+    if (!match.inProgress) continue
+    busy.add(match.playerOneSignupId)
+    if (match.playerTwoSignupId) busy.add(match.playerTwoSignupId)
+  }
+  return busy
+}
+
 export function getNextTournamentMatchForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5, preferredPool: number | null): TournamentMatch | null {
   const activeMatches = tournament.matches.filter((match) => match.inProgress)
   if (activeMatches.some((match) => !match.inProgress?.courtNumber || match.inProgress.courtNumber === court)) return null
-  const busy = new Set(activeMatches.flatMap((match) => [match.playerOneSignupId, match.playerTwoSignupId]))
+  const busy = getBusyTournamentSignupIds(tournament)
   const available = new Set(tournament.participants
     .filter((participant) => (participant.availability ?? 'ready') === 'ready')
     .map((participant) => participant.signupId))
@@ -378,14 +398,21 @@ export function getNextTournamentMatchForCourt(tournament: ClubTournament, court
 
 export function getTournamentMatchRefereeSignupId(tournament: ClubTournament, match: TournamentMatch): string | null {
   if (match.inProgress) {
-    return match.inProgress.refereeSignupId ?? match.refereeSignupId ?? null
+    return match.inProgress.refereeSignupId === undefined
+      ? match.refereeSignupId ?? null
+      : match.inProgress.refereeSignupId
   }
-  if (match.refereeSignupId) return match.refereeSignupId
+  if (match.winnerSignupId !== null) return match.refereeSignupId ?? null
+
+  const busySignupIds = getBusyTournamentSignupIds(tournament)
+  const isAvailableReferee = (signupId: string | null): signupId is string => signupId !== null
+    && signupId !== match.playerOneSignupId && signupId !== match.playerTwoSignupId
+    && !busySignupIds.has(signupId)
+    && tournament.participants.some((participant) => participant.signupId === signupId
+      && (participant.availability ?? 'ready') === 'ready')
+  if (match.refereeSignupId && isAvailableReferee(match.refereeSignupId)) return match.refereeSignupId
   if (match.phase !== 'pool' || match.poolNumber === null || match.winnerSignupId !== null) return null
 
-  const activeSignupIds = new Set(tournament.matches
-    .filter((candidate) => candidate.inProgress && candidate.id !== match.id)
-    .flatMap((candidate) => [candidate.playerOneSignupId, candidate.playerTwoSignupId ?? '']))
   const nextMatch = tournament.matches
     .filter((candidate) => candidate.phase === 'pool'
       && candidate.poolNumber === match.poolNumber
@@ -394,17 +421,9 @@ export function getTournamentMatchRefereeSignupId(tournament: ClubTournament, ma
       && !candidate.inProgress
       && candidate.playerTwoSignupId !== null)
     .sort((first, second) => first.bracketPosition - second.bracketPosition)[0]
-  const currentPlayers = new Set<string>([
-    match.playerOneSignupId,
-    ...(match.playerTwoSignupId ? [match.playerTwoSignupId] : []),
-  ])
   const candidates = [
     ...(nextMatch ? [nextMatch.playerOneSignupId, nextMatch.playerTwoSignupId] : []),
     ...tournament.participants.filter((participant) => participant.poolNumber === match.poolNumber).map((participant) => participant.signupId),
   ]
-  return candidates
-    .find((signupId): signupId is string => signupId !== null
-      && !currentPlayers.has(signupId)
-      && !activeSignupIds.has(signupId)
-      && (tournament.participants.find((participant) => participant.signupId === signupId)?.availability ?? 'ready') === 'ready') ?? null
+  return candidates.find(isAvailableReferee) ?? null
 }

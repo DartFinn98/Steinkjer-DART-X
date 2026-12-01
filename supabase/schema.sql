@@ -464,6 +464,7 @@ declare
   current_position integer;
   legs_to_win integer;
   winner_signup_id text;
+  referee_signup_id text;
   player_stat record;
 begin
   if not public.is_club_admin() then
@@ -499,6 +500,18 @@ begin
       or coalesce(progress ->> 'progressId', '') = '' then
       raise exception 'Ugyldig kampframdrift.';
     end if;
+    if match_data ? 'inProgress' then
+      progress := jsonb_set(progress, '{refereeSignupId}', case
+        when match_data -> 'inProgress' ? 'refereeSignupId' then match_data #> '{inProgress,refereeSignupId}'
+        else coalesce(match_data -> 'refereeSignupId', 'null'::jsonb)
+      end, true);
+    elsif not (progress ? 'refereeSignupId') then
+      progress := jsonb_set(progress, '{refereeSignupId}', coalesce(match_data -> 'refereeSignupId', 'null'::jsonb), true);
+    end if;
+    if jsonb_typeof(progress -> 'refereeSignupId') not in ('string', 'null') then
+      raise exception 'Ugyldig dommer for turneringskampen.';
+    end if;
+    referee_signup_id := nullif(progress ->> 'refereeSignupId', '');
     if match_data #> '{inProgress,courtNumber}' is not null then
       progress := jsonb_set(progress, '{courtNumber}', match_data #> '{inProgress,courtNumber}', true);
     end if;
@@ -528,6 +541,10 @@ begin
           and (
             active_match.value ->> 'playerOneSignupId' in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
             or active_match.value ->> 'playerTwoSignupId' in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
+            or (case when active_match.value -> 'inProgress' ? 'refereeSignupId'
+              then active_match.value #>> '{inProgress,refereeSignupId}'
+              else active_match.value ->> 'refereeSignupId' end)
+              in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
           )
       )
       or exists (
@@ -536,7 +553,27 @@ begin
           and coalesce(participant.value ->> 'availability', 'ready') <> 'ready'
       )
     ) then
-      raise exception 'Begge spillerne må være klare og ikke spille en annen kamp.';
+      raise exception 'Begge spillerne må være klare og kan ikke spille eller dømme en annen kamp.';
+    end if;
+    if not (match_data ? 'inProgress') and referee_signup_id is not null and (
+      referee_signup_id in (match_data ->> 'playerOneSignupId', match_data ->> 'playerTwoSignupId')
+      or not exists (
+        select 1 from jsonb_array_elements(tournament_row.participants) as participant(value)
+        where participant.value ->> 'signupId' = referee_signup_id
+          and coalesce(participant.value ->> 'availability', 'ready') = 'ready'
+      )
+      or exists (
+        select 1 from jsonb_array_elements(tournament_row.matches) as active_match(value)
+        where active_match.value ? 'inProgress'
+          and (
+            referee_signup_id in (active_match.value ->> 'playerOneSignupId', active_match.value ->> 'playerTwoSignupId')
+            or referee_signup_id = (case when active_match.value -> 'inProgress' ? 'refereeSignupId'
+              then active_match.value #>> '{inProgress,refereeSignupId}'
+              else active_match.value ->> 'refereeSignupId' end)
+          )
+      )
+    ) then
+      raise exception 'Den foreslåtte dommeren er ikke ledig. Oppdater turneringsoversikten og prøv igjen.';
     end if;
     if coalesce(match_data #>> '{inProgress,progressId}', '') <> ''
       and (match_data #>> '{inProgress,progressId}') <> (progress ->> 'progressId') then
@@ -595,8 +632,12 @@ begin
       when player_one_legs > player_two_legs then match_data ->> 'playerOneSignupId'
       else match_data ->> 'playerTwoSignupId'
     end;
-    if coalesce(match_data #>> '{inProgress,refereeSignupId}', '') <> '' then
-      match_data := jsonb_set(match_data, '{refereeSignupId}', match_data #> '{inProgress,refereeSignupId}', true);
+    if match_data -> 'inProgress' ? 'refereeSignupId' then
+      if coalesce(match_data #>> '{inProgress,refereeSignupId}', '') <> '' then
+        match_data := jsonb_set(match_data, '{refereeSignupId}', match_data #> '{inProgress,refereeSignupId}', true);
+      else
+        match_data := match_data - 'refereeSignupId';
+      end if;
     end if;
     if match_data #> '{inProgress,courtNumber}' is not null then
       match_data := jsonb_set(match_data, '{courtNumber}', match_data #> '{inProgress,courtNumber}', true);
@@ -789,9 +830,12 @@ begin
       and (
         active_match.value ->> 'playerOneSignupId' = target_signup_id
         or active_match.value ->> 'playerTwoSignupId' = target_signup_id
+        or (case when active_match.value -> 'inProgress' ? 'refereeSignupId'
+          then active_match.value #>> '{inProgress,refereeSignupId}'
+          else active_match.value ->> 'refereeSignupId' end) = target_signup_id
       )
   ) then
-    raise exception 'Spillerstatus kan ikke endres mens spilleren er i en kamp.';
+    raise exception 'Spillerstatus kan ikke endres mens spilleren spiller eller dømmer en kamp.';
   end if;
 
   select exists (
