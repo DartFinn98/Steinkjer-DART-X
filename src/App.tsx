@@ -211,7 +211,8 @@ function TournamentBoard({
   const participantById = new Map((tournament?.participants ?? []).map((participant) => [participant.signupId, participant]))
   const isMatchCourtAvailable = (match: TournamentMatch) => {
     if (!tournament) return false
-    return getAvailableTournamentMatchCourt(tournament, match) !== null
+    const court = selectedMatchCourts[match.id] ?? getAvailableTournamentMatchCourt(tournament, match)
+    return court !== null && !assignedBoards.has(court) && unassignedActiveMatches.length === 0
   }
   for (const match of currentRoundMatches) {
     if ((!match.winnerSignupId && !match.inProgress) || !match.playerTwoSignupId) continue
@@ -381,7 +382,7 @@ function TournamentBoard({
         })}</ul>}
         <div className="tournament-day-queue">
           <div className="tournament-queue-heading"><h4>Smart kampflyt</h4><span>VELG LEDIG BANE</span></div>
-          <p className="tournament-checkin-note">Pulje 1–5 spiller på bane 1–5. Pulje 6 og videre fordeles på nytt fra bane 1. Cupkamper bruker banen til spilleren i første kampplassering.</p>
+          <p className="tournament-checkin-note">Pulje 1–5 bruker som utgangspunkt bane 1–5. Ved behov kan administrator velge en annen ledig bane. Cupkamper bruker banen til spilleren i første kampplassering.</p>
           <ul className="tournament-readiness-list" aria-label="Spillerklarhet">
             {(tournament?.participants ?? []).map((participant) => {
               const isPlaying = activeSignupIds.has(participant.signupId)
@@ -420,13 +421,13 @@ function TournamentBoard({
                     : unavailablePlayer?.availability === 'pause'
                       ? `${unavailablePlayer.playerName} har valgt pause`
                       : !matchCourtAvailable
-                        ? 'Ingen aktuell bane er ledig'
+                        ? 'Standardbanen er opptatt · velg eventuelt en annen bane'
                     : `${matchesPlayed.get(match.playerOneSignupId) ?? 0}–${matchesPlayed.get(match.playerTwoSignupId!) ?? 0} kamper spilt i runden`}</small>
                 <strong className="tournament-queue-referee">{getTournamentMatchRefereeSignupId(tournament, match)
                   ? `Dommer: ${participantName(getTournamentMatchRefereeSignupId(tournament, match)!)}`
                   : 'Dommer: Ikke tildelt'}</strong>
               </span>
-              {isAdmin && <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${participantName(match.playerOneSignupId)} mot ${participantName(match.playerTwoSignupId!)}`} disabled={busy || unassignedActiveMatches.length > 0} value={matchCourt ?? ''} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setSelectedMatchCourts((current) => ({ ...current, [match.id]: court })) }}><option value="" disabled>Ingen ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={assignedBoards.has(court)}>Bane {court}{assignedBoards.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className={`tournament-play-button${recommendedMatch?.id === match.id ? ' is-recommended' : ''}`} type="button" disabled={busy || !canStartQueuedMatches || !matchCourtAvailable || playersBusy || (participantById.get(match.playerOneSignupId)?.availability !== undefined && participantById.get(match.playerOneSignupId)?.availability !== 'ready') || (participantById.get(match.playerTwoSignupId!)?.availability !== undefined && participantById.get(match.playerTwoSignupId!)?.availability !== 'ready')} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{unassignedActiveMatches.length > 0 ? 'Tildel aktive baner først' : playersBusy ? 'Spiller opptatt' : !matchCourtAvailable ? 'Velg en ledig bane' : unavailablePlayer ? 'Sjekk spillerstatus' : `Start på bane ${matchCourt}`}</button></div>}
+              {isAdmin && <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${participantName(match.playerOneSignupId)} mot ${participantName(match.playerTwoSignupId!)}`} disabled={busy || unassignedActiveMatches.length > 0} value={matchCourt ?? ''} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setSelectedMatchCourts((current) => ({ ...current, [match.id]: court })) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={assignedBoards.has(court)}>Bane {court}{assignedBoards.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className={`tournament-play-button${recommendedMatch?.id === match.id ? ' is-recommended' : ''}`} type="button" disabled={busy || !canStartQueuedMatches || !matchCourtAvailable || playersBusy || (participantById.get(match.playerOneSignupId)?.availability !== undefined && participantById.get(match.playerOneSignupId)?.availability !== 'ready') || (participantById.get(match.playerTwoSignupId!)?.availability !== undefined && participantById.get(match.playerTwoSignupId!)?.availability !== 'ready')} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{unassignedActiveMatches.length > 0 ? 'Tildel aktive baner først' : playersBusy ? 'Spiller opptatt' : !matchCourtAvailable ? 'Velg en ledig bane' : unavailablePlayer ? 'Sjekk spillerstatus' : `Start på bane ${matchCourt}`}</button></div>}
             </li>
             })}</ol>
             : <p>{tournamentFinished ? 'Turneringen er ferdig.' : 'Ingen flere kamper venter i denne runden.'}</p>}
@@ -702,7 +703,7 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
           </div>
           : <small className="tournament-result-locked">Låst etter at neste cupfase er startet.</small>)}</div>
       : isAdmin && match.playerTwoSignupId && match.inProgress ? <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett kampen · {progressScore} legg</button>
-        : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Ingen ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>Spill kamp på poengtavla</button></div>
+        : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>Spill kamp på poengtavla</button></div>
         : <span className="tournament-match-pending">{isAdmin && !canPlayMatch ? 'Avslutt pågående kamp først' : 'Venter på resultat'}</span>}
   </li>
 }

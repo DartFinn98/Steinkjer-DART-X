@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getAvailableTournamentMatchCourt, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
+import { drawClubPools, getAvailableTournamentMatchCourt, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
 
 const participant = (signupId, poolNumber, availability = 'ready') => ({
   signupId, playerName: signupId, poolNumber, availability, seed: null, advances: false,
@@ -52,14 +52,14 @@ test('puljedommer foreslås også til siste kamp og må være tilgjengelig', () 
   assert.equal(getTournamentMatchRefereeSignupId(t, target), 'c')
 })
 
-test('puljens valgte standardbane brukes, men ledig reservebane kan brukes når den er opptatt', () => {
+test('puljens valgte standardbane brukes ikke automatisk når den er opptatt', () => {
   const t = tournament()
   t.poolCourts = { 1: 3 }
   const target = t.matches[2]
   assert.equal(getTournamentMatchCourtNumber(t, target), 3)
   assert.equal(getAvailableTournamentMatchCourt(t, target), 3)
   t.matches[0].inProgress = { courtNumber: 3 }
-  assert.equal(getAvailableTournamentMatchCourt(t, target), 1)
+  assert.equal(getAvailableTournamentMatchCourt(t, target), null)
   t.matches[0].inProgress = {}
   assert.equal(getAvailableTournamentMatchCourt(t, target), null)
 })
@@ -71,7 +71,25 @@ test('neste kamp fra samme pulje kan startes på ledig reservebane mens en annen
   ongoing.inProgress = { courtNumber: 1 }
   t.matches = [ongoing, match('busy-player', 1, 'a', 'c'), match('ready', 1, 'c', 'h')]
   assert.equal(getNextTournamentMatchForCourt(t, 2, 1)?.id, 'ready')
-  assert.equal(getAvailableTournamentMatchCourt(t, t.matches[2]), 2)
+  assert.equal(getAvailableTournamentMatchCourt(t, t.matches[2]), null)
   ongoing.inProgress.courtNumber = 2
   assert.equal(getNextTournamentMatchForCourt(t, 2, 1), null)
+})
+
+test('tre spillere møter hverandre to ganger i samme pulje', () => {
+  const signups = ['a', 'b', 'c'].map((id) => ({ id, playerName: id }))
+  const drawn = drawClubPools('2026-01-01', signups, new Map())
+  assert.equal(drawn.matches.length, 6)
+  assert.equal(drawn.matches.filter((item) => item.poolMeeting === 1).length, 3)
+  assert.equal(drawn.matches.filter((item) => item.poolMeeting === 2).length, 3)
+})
+
+test('flere enn tjue spillere fordeles jevnt på høyst fem puljer', () => {
+  const signups = Array.from({ length: 26 }, (_, index) => ({ id: String(index), playerName: String(index) }))
+  const seeds = new Map(signups.map((signup, index) => [signup.id, index + 1]))
+  const drawn = drawClubPools('2026-01-01', signups, seeds)
+  const sizes = [1, 2, 3, 4, 5].map((pool) => drawn.participants.filter((item) => item.poolNumber === pool).length)
+  assert.deepEqual(sizes.sort((a, b) => a - b), [5, 5, 5, 5, 6])
+  assert.equal(drawn.participants.length, 26)
+  assert.equal(drawn.matches.length, 55)
 })

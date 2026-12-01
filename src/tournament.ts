@@ -57,7 +57,7 @@ export function drawClubPools(
   const uniqueSeeds = Array.from(seedRanks.values())
   if (new Set(uniqueSeeds).size !== uniqueSeeds.length) throw new Error('Hvert seedingsnummer må være unikt.')
 
-  const poolCount = Math.ceil(signups.length / 4)
+  const poolCount = Math.min(5, Math.ceil(signups.length / 4))
   const poolSizes = Array.from({ length: poolCount }, (_, index) =>
     Math.floor(signups.length / poolCount) + (index < signups.length % poolCount ? 1 : 0))
   const participants: TournamentParticipant[] = signups.map((signup) => ({
@@ -355,9 +355,7 @@ export function getAvailableTournamentMatchCourt(tournament: ClubTournament, mat
   if (activeMatches.some((candidate) => !candidate.inProgress?.courtNumber)) return null
   const occupied = new Set(activeMatches.map((candidate) => candidate.inProgress?.courtNumber))
   const preferred = getTournamentMatchCourtNumber(tournament, match)
-  if (!occupied.has(preferred)) return preferred
-  if (match.phase !== 'pool') return null
-  return ([1, 2, 3, 4, 5] as const).find((court) => !occupied.has(court)) ?? null
+  return occupied.has(preferred) ? null : preferred
 }
 
 export function getNextTournamentMatchForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5, preferredPool: number | null): TournamentMatch | null {
