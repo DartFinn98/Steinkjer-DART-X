@@ -639,6 +639,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .tournament-scoreboard .player-card-bottom { flex-wrap: wrap; gap: 8px; border-color: #ffffff33; color: #d2dfd4; font-size: 30px; }
 .tournament-scoreboard .player-card-bottom > span:first-child { font-size: 30px; }
 .tournament-scoreboard .last-visit { color: #ffdf73; font-size: 30px; }
+.tournament-scoreboard .last-visit strong { font-size: 40px; }
 .tournament-scoreboard .score-entry { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid #c4c9bd; border-radius: 8px; background: #fffefa; box-shadow: 0 5px 16px #19231e12; }
 .tournament-scoreboard .entry-title { order: 0; margin: 0; }
 .tournament-scoreboard .tournament-entry-message { order: 1; margin: 0; color: #983b27; font-size: 13px; font-weight: 700; }
