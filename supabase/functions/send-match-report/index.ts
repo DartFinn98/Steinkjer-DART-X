@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { getTournamentSignupIds } from './tournament.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,10 +30,12 @@ type PlayerStats = {
 }
 
 type MatchReport = {
+  id: string
   playedAt: string
   winnerName: string
   bestOfLegs: 3 | 5 | 7 | 9
   players: PlayerStats[]
+  tournament?: { eventDate: string; matchId: string }
 }
 
 function escapeHtml(value: string): string {
@@ -102,27 +105,63 @@ Deno.serve(async (request) => {
     return Response.json({ error: 'Invalid match report.' }, { status: 400, headers: corsHeaders })
   }
 
-  const playerIds = Array.from(new Set(report.players.map((player) => player.name.trim().toLowerCase())))
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
+  let userIds: string[]
+  if (report.tournament) {
+    const { eventDate, matchId } = report.tournament
+    if (typeof eventDate !== 'string' || typeof matchId !== 'string'
+      || typeof report.id !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(report.id)) {
+      return Response.json({ error: 'Invalid tournament report.' }, { status: 400, headers: corsHeaders })
+    }
+    const { data: isAdmin, error: adminError } = await client.rpc('is_club_admin')
+    if (adminError || !isAdmin) {
+      return Response.json({ error: 'Administrator access is required.' }, { status: 403, headers: corsHeaders })
+    }
+    const { data: tournament, error: tournamentError } = await adminClient
+      .from('club_tournaments').select('participants, matches').eq('event_date', eventDate).maybeSingle()
+    if (tournamentError) {
+      console.error('Could not load tournament:', tournamentError)
+      return Response.json({ error: 'Could not load tournament.' }, { status: 500, headers: corsHeaders })
+    }
+    if (!tournament) {
+      return Response.json({ error: 'Tournament could not be found.' }, { status: 404, headers: corsHeaders })
+    }
+    let signupIds: string[]
+    try {
+      signupIds = getTournamentSignupIds(report, tournament.participants, tournament.matches, matchId)
+    } catch (error) {
+      console.error('Invalid tournament match report:', error)
+      return Response.json({ error: 'Tournament result does not match the report.' }, { status: 409, headers: corsHeaders })
+    }
+    const { data: signups, error: signupsError } = await adminClient
+      .from('club_signups').select('id, signed_up_by').eq('event_date', eventDate).in('id', signupIds)
+    if (signupsError || !signups || signups.length !== signupIds.length) {
+      console.error('Could not find tournament signups:', signupsError)
+      return Response.json({ error: 'Could not find tournament signups.' }, { status: 500, headers: corsHeaders })
+    }
+    userIds = signups.flatMap((signup) => signup.signed_up_by ? [signup.signed_up_by] : [])
+  } else {
+    userIds = []
+  }
+  const playerIds = Array.from(new Set(report.players.map((player) => player.name.trim().toLowerCase())))
   const { data: playerProfiles, error: profilesError } = await adminClient
-    .from('member_player_profiles')
-    .select('user_id')
-    .in('player_id', playerIds)
+    .from('member_player_profiles').select('user_id').in('player_id', playerIds)
   if (profilesError) {
     console.error('Could not find registered accounts for match players:', profilesError)
     return Response.json({ error: 'Could not find registered match players.' }, { status: 500, headers: corsHeaders })
   }
+  userIds.push(...(playerProfiles ?? []).map(({ user_id }) => user_id))
 
-  const playerUsers = await Promise.all((playerProfiles ?? []).map(async ({ user_id }) => {
-    const { data, error } = await adminClient.auth.admin.getUserById(user_id)
+  const playerUsers = await Promise.all(Array.from(new Set(userIds)).map(async (userId) => {
+    const { data, error } = await adminClient.auth.admin.getUserById(userId)
     if (error) throw error
     return data.user
   }))
-  const recipients = Array.from(new Set(playerUsers
+  const recipients = Array.from(new Map(playerUsers
     .filter((player) => player?.email && player.email_confirmed_at)
-    .map((player) => player.email!)))
+    .map((player) => [player.email!, { email: player.email!, userId: player.id }])).values())
   if (recipients.length === 0) {
     return Response.json({ sent: false, recipientCount: 0 }, { headers: corsHeaders })
   }
@@ -145,10 +184,11 @@ Deno.serve(async (request) => {
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       'Content-Type': 'application/json',
+      ...(report.tournament ? { 'Idempotency-Key': `tournament/${report.id}/${recipient.userId}` } : {}),
     },
     body: JSON.stringify({
       from: fromAddress,
-      to: [recipient],
+      to: [recipient.email],
       subject: `Kampresultat: ${report.winnerName} vant · Best av ${report.bestOfLegs}`,
       text: `Steinkjer DART-X · Kampresultat\n\n${report.winnerName} vant kampen, best av ${report.bestOfLegs}.\nDato: ${report.playedAt}\n\n${playerText}`,
       html: `<main style="font-family:Arial,sans-serif;color:#19231e;max-width:680px;margin:auto"><p style="color:#175c45;font-weight:bold;letter-spacing:2px">STEINKJER DART-X</p><h1>Kampresultat</h1><p><strong>${safeWinner}</strong> vant kampen · best av ${report.bestOfLegs}</p><p>${escapeHtml(report.playedAt)}</p>${playerHtml}</main>`,

@@ -9,6 +9,8 @@ import { InstallAppButton } from './InstallApp'
 import { LiveBoards } from './LiveBoards'
 import type { Session } from '@supabase/supabase-js'
 import { summarizePlayer, summarizeTournamentPlayer } from './stats'
+import { getSeasonRanking } from './seasonRanking'
+import type { SeasonRanking } from './seasonRanking'
 import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
 import { applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
@@ -29,7 +31,7 @@ type Player = TournamentGamePlayer
 type Snapshot = TournamentGameHistory
 type EntryMode = 'darts' | 'total'
 type GamePhase = 'setup' | 'bull-off' | 'leg-bull-off' | 'playing'
-type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'live'
+type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'ranking' | 'live'
 type CoinSide = 'kron' | 'mynt'
 type CourtNumber = 1 | 2 | 3 | 4 | 5
 type Visit = TournamentGamePlayer['visits'][number]
@@ -625,6 +627,24 @@ function TournamentBoard({
   </section>
 }
 
+function SeasonRankingTable({ rankings, loading }: { rankings: SeasonRanking[]; loading: boolean }) {
+  return <>
+    <p className="tournament-season-note">Seier gir 3 poeng, uavgjort 1 og tap 0. Ved poenglikhet rangeres seire, leggdifferanse og deretter 180-ere.</p>
+    {loading
+      ? <p className="admin-empty" role="status">Henter sesongresultater …</p>
+      : rankings.length > 0
+        ? <div className="tournament-table-wrap"><table className="tournament-standings">
+          <thead><tr><th>#</th><th>Spiller</th><th>Poeng</th><th>Kamper</th><th>Seire</th><th>Uavgjort</th><th>Leggdifferanse</th><th>100+</th><th>180</th><th>Høyeste utgang</th><th>Kvelder</th></tr></thead>
+          <tbody>{rankings.map((player, index) => <tr key={player.playerId}>
+            <td>{index + 1}</td><th scope="row">{player.playerName}</th><td><strong>{player.points}</strong></td><td>{player.matchesPlayed}</td>
+            <td>{player.wins}</td><td>{player.draws}</td><td>{player.legDifference > 0 ? `+${player.legDifference}` : player.legDifference}</td>
+            <td>{player.tons}</td><td>{player.oneEighties}</td><td>{player.highestCheckout || '—'}</td><td>{player.clubEvenings}</td>
+          </tr>)}</tbody>
+        </table></div>
+        : <p className="admin-empty">Ingen fullførte turneringskamper å rangere ennå.</p>}
+  </>
+}
+
 type TournamentMatchRowProps = {
   match: TournamentMatch
   tournament: ClubTournament
@@ -995,9 +1015,12 @@ function App() {
   const [adminEmail, setAdminEmail] = useState('')
   const [adminRoleBusy, setAdminRoleBusy] = useState(false)
   const [clubTournaments, setClubTournaments] = useState<ClubTournament[]>([])
+  const [clubTournamentsLoading, setClubTournamentsLoading] = useState(false)
+  const [clubSignupsLoading, setClubSignupsLoading] = useState(false)
   const clubTournamentsRef = useRef<ClubTournament[]>([])
   const autoCupAttemptedRef = useRef('')
   const tournamentProgressSaveQueue = useRef<Promise<void>>(Promise.resolve())
+  const tournamentReportRef = useRef<{ match: SavedData['matches'][number]; progressId: string } | null>(null)
   const [tournamentDate, setTournamentDate] = useState(() => getUpcomingClubDates()[0] ?? '')
   const [tournamentSeedRanks, setTournamentSeedRanks] = useState<Record<string, string>>({})
   const [tournamentBusy, setTournamentBusy] = useState(false)
@@ -1035,6 +1058,7 @@ function App() {
     ? adminUpcomingSignups
     : adminUpcomingSignups.filter((signup) => signup.eventDate === adminExportDate)
   const currentTournamentSignups = clubSignups.filter((signup) => signup.eventDate === tournamentDate)
+  const seasonRankings = getSeasonRanking(clubTournaments, clubSignups)
   const selectedTournament = clubTournaments.find((tournament) => tournament.eventDate === tournamentDate) ?? null
   const savedTournament = savedTournamentResultDate
     ? clubTournaments.find((tournament) => tournament.eventDate === savedTournamentResultDate) ?? null
@@ -1200,8 +1224,9 @@ function App() {
   }, [appSection, session])
 
   useEffect(() => {
-    if ((appSection !== 'club-evenings' && appSection !== 'admin') || (supabase && !session)) return
+    if ((appSection !== 'club-evenings' && appSection !== 'admin' && appSection !== 'tournament' && appSection !== 'ranking') || (supabase && !session)) return
     let mounted = true
+    setClubSignupsLoading(true)
     void loadClubSignups().then((signups) => {
       if (mounted) {
         setClubSignups(signups)
@@ -1210,8 +1235,11 @@ function App() {
     }).catch(() => {
       if (mounted) {
         if (appSection === 'admin') setAdminMessage('Kunne ikke hente påmeldingene. Kontroller at påmeldingstabellen og administratorpolicyene er satt opp i Supabase.')
-        else setClubSignupMessage('Kunne ikke hente påmeldingene. Kontroller at påmeldingstabellen er satt opp i Supabase, og prøv igjen.')
+        else if (appSection === 'club-evenings') setClubSignupMessage('Kunne ikke hente påmeldingene. Kontroller at påmeldingstabellen er satt opp i Supabase, og prøv igjen.')
+        else showTournamentError('Kunne ikke hente spilleridentiteter for sammenlagt ranking. Kontroller påmeldingstabellen i Supabase.')
       }
+    }).finally(() => {
+      if (mounted) setClubSignupsLoading(false)
     })
     return () => { mounted = false }
   }, [appSection, session, isOnline])
@@ -1250,9 +1278,10 @@ function App() {
   }, [appSection, isClubAdmin, isOnline])
 
   useEffect(() => {
-    if (appSection !== 'admin' && appSection !== 'tournament') return
+    if (appSection !== 'admin' && appSection !== 'tournament' && appSection !== 'ranking') return
     if (!session) return
     let mounted = true
+    setClubTournamentsLoading(true)
     setTournamentMessage('')
     void loadClubTournaments().then((tournaments) => {
       if (mounted) setClubTournaments(tournaments)
@@ -1262,12 +1291,14 @@ function App() {
           ? `Kunne ikke hente turneringene: ${error.message}`
           : 'Kunne ikke hente turneringene. Kontroller tilkoblingen og Supabase-oppsettet.')
       }
+    }).finally(() => {
+      if (mounted) setClubTournamentsLoading(false)
     })
     return () => { mounted = false }
   }, [appSection, session, isOnline])
 
   useEffect(() => {
-    if ((appSection !== 'admin' && appSection !== 'tournament' && !activeTournamentMatch) || !session || !isOnline) return
+    if ((appSection !== 'admin' && appSection !== 'tournament' && appSection !== 'ranking' && !activeTournamentMatch) || !session || !isOnline) return
     let mounted = true
     const refreshTournaments = async () => {
       try {
@@ -1703,16 +1734,10 @@ function App() {
       void saveFinishedMatch(match).then(() => loadSavedData()).then(setSavedData).catch(() => {
         setDatabaseMessage('Kampen er avgjort, men resultatet kunne ikke lagres.')
       })
-      if (supabase && session && !guestName) {
-        void sendMatchReport(match).then((delivery) => {
-          setEmailReportMessage(delivery === 'sent'
-            ? 'Kampresultatet er sendt til de registrerte spillerne i kampen.'
-            : delivery === 'no-recipients'
-              ? 'Ingen av spillerne i kampen har en bekreftet e-postadresse knyttet til spillerprofilen sin.'
-              : 'E-postrapporten er lagret og sendes når nettet og e-posttjenesten er tilgjengelige.')
-        }).catch(() => {
-          setEmailReportMessage('Kampen er lagret, men e-postrapporten kunne ikke sendes. Kontroller e-postoppsettet i Supabase.')
-        })
+      if (activeTournamentMatch) {
+        tournamentReportRef.current = { match, progressId: activeTournamentMatch.progressId }
+      } else if (supabase && session && !guestName) {
+        sendMatchEmail(match)
       } else if (!guestName) {
         setEmailReportMessage('E-postrapport krever Supabase-innlogging.')
       }
@@ -1728,6 +1753,20 @@ function App() {
         previousState,
       }, previousState)
     }
+  }
+
+  function sendMatchEmail(match: SavedData['matches'][number], tournament?: { eventDate: string; matchId: string }) {
+    void sendMatchReport(match, tournament).then((delivery) => {
+      setEmailReportMessage(delivery === 'sent'
+        ? 'Kampresultatet er levert til e-posttjenesten for de registrerte spillerne.'
+        : delivery === 'no-recipients'
+          ? 'Ingen av spillerne i kampen har en bekreftet e-postadresse knyttet til påmeldingen eller spillerprofilen.'
+          : delivery === 'queued'
+            ? 'E-postrapporten er lagret lokalt for et nytt forsøk ved synkronisering.'
+            : 'E-postrapporten kunne ikke sendes uten innlogging.')
+    }).catch(() => {
+      setEmailReportMessage('Kampen er lagret, men e-postrapporten kunne ikke sendes. Kontroller e-postoppsettet i Supabase.')
+    })
   }
 
   function finishLegBullOff(legWinnerId: string) {
@@ -2544,6 +2583,10 @@ function App() {
         playerTwoLegs,
         playerStats,
       )
+      if (tournamentReportRef.current?.progressId === activeMatch.progressId) {
+        sendMatchEmail(tournamentReportRef.current.match, { eventDate: activeMatch.eventDate, matchId: activeMatch.matchId })
+        tournamentReportRef.current = null
+      }
       if (match.phase === 'cup') {
         const currentRoundMatches = updatedTournament.matches.filter((item) =>
           item.phase === 'cup' && item.roundNumber === match.roundNumber)
@@ -2956,6 +2999,7 @@ function App() {
           </div>
           {(session || !guestName) && <div className="topbar-nav-group" aria-label="Turnering og påmelding">
             {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'tournament' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'tournament' ? 'scoreboard' : 'tournament')}>Turnering</button>}
+            {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'ranking' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'ranking' ? 'scoreboard' : 'ranking')}>Ranking</button>}
             {(!guestName || session) && <button className="topbar-nav-link" type="button" aria-current={appSection === 'club-evenings' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'club-evenings' ? 'scoreboard' : 'club-evenings')}>{appSection === 'club-evenings' ? 'Poengtavle' : 'Påmelding'}</button>}
             {session && isClubAdmin && <button className="topbar-nav-link" type="button" aria-current={appSection === 'admin' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'admin' ? 'scoreboard' : 'admin')}>Administrasjon</button>}
           </div>}
@@ -3148,6 +3192,22 @@ function App() {
             onToggleAdvancement={toggleTournamentAdvancement}
             onCreateCup={() => void createTournamentCup()}
           />
+        </section>
+      ) : appSection === 'ranking' && session ? (
+        <section className="admin-page season-ranking-page">
+          <div className="club-evenings-heading">
+            <p className="eyebrow">STEINKJER DART-X / KLUBB</p>
+            <h1>Leaderboard<span className="title-period">.</span></h1>
+            <p className="intro">Sammenlagt sesongranking fra registrerte pulje- og cupkamper. Resultatene og spillerstatistikken oppdateres automatisk når kampene lagres.</p>
+          </div>
+          {tournamentMessage && <p className={`admin-message${tournamentMessageIsError ? ' is-error' : ''}`} role={tournamentMessageIsError ? 'alert' : 'status'}>{tournamentMessage}</p>}
+          <section className="admin-panel season-ranking-panel" aria-labelledby="season-ranking-title" aria-busy={clubTournamentsLoading || clubSignupsLoading}>
+            <div className="admin-section-heading">
+              <div><p className="eyebrow">SESONG · ALLE KLUBBKVELDER</p><h2 id="season-ranking-title">Spillerranking</h2></div>
+              <span className="player-library-count">{clubTournamentsLoading || clubSignupsLoading ? '…' : seasonRankings.length}</span>
+            </div>
+            <SeasonRankingTable rankings={seasonRankings} loading={clubTournamentsLoading || clubSignupsLoading} />
+          </section>
         </section>
       ) : appSection === 'profile' && session ? (
         <section className="player-profile-page">

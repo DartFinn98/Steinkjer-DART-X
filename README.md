@@ -49,11 +49,11 @@ Appen bruker Supabase Auth for e-post/passord-kontoer. Ved registrering oppgir b
 7. Sett `RESEND_API_KEY` og `RESEND_FROM_EMAIL` som Edge Function secrets i Supabase Dashboard. Ikke legg Resend-nøkkelen i `.env.local` eller frontend-koden.
 8. Publiser e-postfunksjonen med `supabase functions deploy send-match-report`. Funksjonen krever gyldig Supabase-innlogging (`verify_jwt = true`).
 
-Kampresultatrapporten sendes separat til hver bekreftede konto som har koblet spillerprofilen sin til en spiller i kampen. Gjester og spillere uten en koblet, bekreftet e-postkonto mottar ikke e-post.
+Kampresultatrapporten sendes separat til hver bekreftede konto som har koblet spillerprofilen sin til en spiller i kampen. I turneringer sendes rapporten også til de bekreftede kontoene som meldte spillerne på, etter at turneringsresultatet er lagret. Manuelt påmeldte spillere kan motta rapporten dersom de har koblet en spillerprofil. Ved feil legges rapporten i kø på enheten for nytt forsøk ved synkronisering; enheten må fortsatt ha den lokale køen og tilgang til en konto med administratorrettigheter. At e-posttjenesten godtar en melding, garanterer ikke at den kommer frem til innboksen.
 
 Bruk **Glemt passord?** på innloggingssiden for å få tilsendt en tilbakestillingslenke. Ikke legg en `service_role`-nøkkel i appen. Alle registrerte brukere får tilgang til de delte klubbdataene; del derfor registreringsadressen med personer som skal ha tilgang.
 
-Etter en vunnet kamp sendes rapporten separat til de bekreftede e-postadressene til kontoene som har koblet spillerprofilene sine til spillerne i kampen. Kontoer uten koblet spillerprofil og gjester mottar ikke rapporten. Rapporten inneholder kampresultat, leggseier, 3-pilssnitt, antall 100+-runder og 180-ere, høyeste runde og registrerte turer for hver spiller. I totalsummodus velges antall piler brukt manuelt. E-post kan ikke sendes før Supabase- og Resend-oppsettet over er fullført.
+Rapporten inneholder kampresultat, leggseier, 3-pilssnitt, antall 100+-runder og 180-ere, høyeste runde og registrerte turer for hver spiller. I totalsummodus velges antall piler brukt manuelt. E-post kan ikke sendes før Supabase- og Resend-oppsettet over er fullført.
 
 ### Administrator for klubbpåmelding
 
@@ -88,6 +88,8 @@ Turneringskamper åpnes med totalsum som registreringsmåte. Skriv med tastature
 I 501 og 121 registrerer mellomromstasten en hel tur med miss (0 poeng og 3 piler) når poengfeltet eller selve siden har fokus.
 
 Turneringer og resultater lagres i Supabase-tabellen `club_tournaments`. Kjør `supabase/schema.sql` på nytt etter oppgradering for å opprette eller oppdatere tabellen, databasefunksjonene og administratorpolicyene. Spillere sjekkes inn som klare av administratoren, som også kan velge pause eller «Ikke møtt». Pulje 1–5 får som utgangspunkt henholdsvis bane 1–5. Administrator kan endre standardbanen for hver pulje, velge en annen ledig bane for en enkeltkamp eller flytte en pågående kamp til en ledig bane. Endring av standardbane flytter ikke pågående kamper. Når standardbanen er opptatt, kan administrator manuelt velge en annen ledig bane hvis begge spillerne er tilgjengelige. Programmet starter ikke en ny kamp på en opptatt bane, og Supabase kontrollerer også at to samtidige kamper ikke bruker samme bane. Status for spillernes innsjekking og baneendringer oppdateres uten å overskrive kampframdrift som lagres samtidig. Klubbadministratorer kan starte opptil fem ulike turneringskamper samtidig, én per bane; kampframdrift og resultater lagres separat per kamp slik at banene ikke overskriver hverandre. Kampoversikten oppdateres automatisk mens turneringssiden er åpen.
+
+Menyvalget **Ranking** viser en sammenlagt sesongranking for innloggede klubbmedlemmer. Fullførte pulje- og cupkamper gir 3 poeng for seier, 1 for uavgjort og 0 for tap; rangeringen bryter poenglikhet med antall seire, leggdifferanse og 180-ere. Tons, 180-ere og høyeste utgang summeres automatisk fra den registrerte kampstatistikken. Resultatrettinger og angrede kamper slår gjennom i rankingen fordi den beregnes fra turneringsresultatene som er lagret i Supabase. Registrerte spillere kobles sammen med kontoen sin på tvers av kvelder; manuelle gjestespillere kobles på navnet sitt.
 
 ## Regler
 

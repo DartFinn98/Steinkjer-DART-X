@@ -20,6 +20,8 @@ export type SavedMatch = {
   players: (PlayerMatchStats & { stein5kampScores?: [number, number, number, number, number] })[]
 }
 
+type TournamentReportContext = { eventDate: string; matchId: string }
+
 export type PublicMatch = {
   id: string
   playedAt: string
@@ -244,14 +246,14 @@ type PendingChange =
   | { id: string; kind: 'delete-player'; playerId: string; queuedAt: number }
   | { id: string; kind: 'save-match'; match: SavedMatch; queuedAt: number }
   | { id: string; kind: 'delete-match'; matchId: string; queuedAt: number }
-  | { id: string; kind: 'send-email'; match: SavedMatch; queuedAt: number }
+  | { id: string; kind: 'send-email'; match: SavedMatch; tournament?: TournamentReportContext; queuedAt: number }
 
 type PendingPayload =
   | { kind: 'save-players'; players: SavedPlayer[] }
   | { kind: 'delete-player'; playerId: string }
   | { kind: 'save-match'; match: SavedMatch }
   | { kind: 'delete-match'; matchId: string }
-  | { kind: 'send-email'; match: SavedMatch }
+  | { kind: 'send-email'; match: SavedMatch; tournament?: TournamentReportContext }
 
 let pendingSequence = 0
 
@@ -1163,20 +1165,28 @@ export async function deleteSavedMatch(matchId: string): Promise<void> {
   if (navigator.onLine) await syncPendingChanges()
 }
 
-export async function sendMatchReport(match: SavedMatch): Promise<'sent' | 'queued' | 'unavailable' | 'no-recipients'> {
+function matchReportDelivery(data: unknown): 'sent' | 'no-recipients' {
+  if (typeof data === 'object' && data !== null && 'sent' in data && 'recipientCount' in data) {
+    if (data.sent === false && data.recipientCount === 0) return 'no-recipients'
+    if (data.sent === true && typeof data.recipientCount === 'number' && data.recipientCount > 0) return 'sent'
+  }
+  throw new Error('E-posttjenesten returnerte et ugyldig svar.')
+}
+
+export async function sendMatchReport(match: SavedMatch, tournament?: TournamentReportContext): Promise<'sent' | 'queued' | 'unavailable' | 'no-recipients'> {
   if (readGuestSession()) return 'unavailable'
   if (!supabase) return 'unavailable'
   if (!navigator.onLine) {
-    await queueChange({ kind: 'send-email', match })
+    await queueChange({ kind: 'send-email', match, tournament })
     return 'queued'
   }
-  const { data, error } = await supabase.functions.invoke('send-match-report', { body: match })
+  const { data, error } = await supabase.functions.invoke('send-match-report', { body: { ...match, tournament } })
   if (error) {
-    await queueChange({ kind: 'send-email', match })
+    console.error('Could not send match report; saving it for retry:', error)
+    await queueChange({ kind: 'send-email', match, tournament })
     return 'queued'
   }
-  if (data?.sent === false && data?.recipientCount === 0) return 'no-recipients'
-  return 'sent'
+  return matchReportDelivery(data)
 }
 
 export async function syncPendingChanges(): Promise<{ synced: number; pending: number; issues: PendingSyncIssue[] }> {
@@ -1240,11 +1250,12 @@ export async function syncPendingChanges(): Promise<{ synced: number; pending: n
           continue
         }
       } else {
-        const { error } = await supabase.functions.invoke('send-match-report', { body: change.match })
+        const { data, error } = await supabase.functions.invoke('send-match-report', { body: { ...change.match, tournament: change.tournament } })
         if (error) {
           recordSyncIssue(change, error)
           continue
         }
+        matchReportDelivery(data)
       }
 
       await removePendingChange(change.id)

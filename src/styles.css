@@ -209,6 +209,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .tournament-pool { min-width: 0; padding-top: 17px; border-top: 1px solid var(--line); }
 .tournament-pool > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; font-size: 15px; }
 .tournament-pool > h3 span { color: var(--green); font: 9px var(--mono); }
+.tournament-season-note { margin: -4px 0 12px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.season-ranking-panel .admin-section-heading { grid-template-columns: minmax(0, 1fr) auto; }
+.season-ranking-panel .tournament-standings { min-width: 850px; }
 .tournament-table-wrap { max-width: 100%; overflow-x: auto; }
 .tournament-standings { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
 .tournament-standings th, .tournament-standings td { padding: 9px 10px; border-bottom: 1px solid #d9d7ce80; }
