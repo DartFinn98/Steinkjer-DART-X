@@ -827,6 +827,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .entry-message { min-height: 18px; margin: 12px 0 0; color: var(--muted); font-size: 11px; }
 .winner-banner { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 20px; padding: 22px 24px; border: 1px solid #ec684866; background: #f8f6ef; }
 .winner-banner .eyebrow { margin-bottom: 7px; color: var(--orange); }
+.tournament-select-match-button { flex: none; }
 .match-scoreline { margin: 10px 0 0; color: var(--green); font: 11px var(--mono); }
 .match-scoreline > span { margin-left: 8px; color: var(--muted); }
 .email-report-status { margin: 9px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
