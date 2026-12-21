@@ -35,7 +35,9 @@ En kamp kan starte så snart begge spillerne er klare og ikke spiller eller døm
 ## 4. Føre poeng
 
 - Tavlen viser spillernavn, resterende poeng, leggstilling, snitt, siste tur og dommer. Den aktive spilleren er markert.
+- Bruk **Skjul statistikk** for å skjule statistikken for begge spillerne, og **Vis statistikk** for å vise den igjen. Poengføring og lagring påvirkes ikke.
 - Skriv inn summen for turen med tallknappene eller tastaturet, og trykk **Før poeng**.
+- Du kan også legge sammen opptil tre tall, for eksempel `10+20+54`, med **+** eller tastaturet. Tavlen viser summen du vil ha igjen før du registrerer turen, og varsler om bust. Utgang må fortsatt bekreftes med dobbel.
 - Bruk **Angre** hvis siste tur ble feil.
 - Under **Flere valg** finnes blant annet enkeltpiler, bust og utgangstabellen.
 - Ved utgang skal siste pil være dobbel. Bekreft antall piler i dialogen.
