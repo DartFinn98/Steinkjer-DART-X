@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import { getCheckoutHint } from './checkout'
 import { parseVisitTotal, previewVisit } from './scoreEntry'
-import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
+import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
 import type { ClubAdmin, ClubDocument, ClubSignup, ClubTournament, PendingSyncIssue, SavedData, TournamentGameHistory, TournamentMatch, TournamentMatchProgress, TournamentGamePlayer } from './database'
 import { supabase } from './supabase'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
@@ -14,6 +14,12 @@ import { getSeasonRanking } from './seasonRanking'
 import type { SeasonRanking } from './seasonRanking'
 import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
+import { SteinkjerDuel } from './SteinkjerDuel'
+import type { DuelScore } from './duel'
+import { GameSelection } from './GameSelection'
+import type { GameMode } from './GameSelection'
+import { contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePlayerColors, uniquePlayerColors } from './scoreboardColors'
+import type { ColorPair, ScoreboardColors } from './scoreboardColors'
 import { applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
 import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
@@ -27,7 +33,6 @@ type ActiveTournamentMatch = {
   playerTwoId: string
   progressId: string
 }
-type GameMode = '501' | 'cricket' | '121' | 'stein5kamp'
 type Player = TournamentGamePlayer
 type Snapshot = TournamentGameHistory
 type EntryMode = 'darts' | 'total'
@@ -310,10 +315,13 @@ function TournamentBoard({
       <section className="tournament-day-panel" aria-label="Kampdagoversikt">
         <div className="tournament-day-heading"><h3>Kampdagoversikt</h3><span>{activeMatchCount} / 5 kamper i gang</span></div>
         <div className="tournament-board-status" aria-label="Baneoversikt">
+          <h4>Baner</h4>
           {unassignedActiveMatches.length > 0
             ? <p className="tournament-board-warning" role="status">Tildel bane til {unassignedActiveMatches.length} pågående {unassignedActiveMatches.length === 1 ? 'kamp' : 'kamper'} før ledige baner kan bekreftes eller nye kamper startes.</p>
-            : <div className="tournament-board-chips">{([1, 2, 3, 4, 5] as const).map((court) => <span className={assignedBoards.has(court) ? 'is-occupied' : 'is-free'} key={court}>Bane {court} · {assignedBoards.has(court) ? 'I bruk' : 'Ledig'}</span>)}</div>}
+            : <div className="tournament-board-chips">{([1, 2, 3, 4, 5] as const).map((court) => <div className={assignedBoards.has(court) ? 'is-occupied' : 'is-free'} key={court}><strong>Bane {court}</strong><span>{assignedBoards.has(court) ? 'I bruk' : 'Ledig'}</span></div>)}</div>}
         </div>
+        <h4 className="tournament-day-section-title">Pågående kamper · {activeMatches.length}</h4>
+        {activeMatches.length === 0 && <p className="tournament-day-empty">Ingen kamper pågår nå.</p>}
         {activeMatches.length > 0 && <div className="tournament-large-match-display">{activeMatches.map((match) => {
           const progress = match.inProgress
           if (!progress || progress.players.length !== 2) return null
@@ -410,7 +418,7 @@ function TournamentBoard({
             <span>{recommendedMatch.phase === 'pool' ? `Pulje ${recommendedMatch.poolNumber}${poolMeetingLabel(recommendedMatch)}` : getRoundLabel(recommendedMatch.roundNumber, cupMatches.filter((item) => item.roundNumber === recommendedMatch.roundNumber).length)} · Begge er klare · Har ventet minst {getMatchWaitTime(recommendedMatch)} · {Math.min(matchesPlayed.get(recommendedMatch.playerOneSignupId) ?? 0, matchesPlayed.get(recommendedMatch.playerTwoSignupId!) ?? 0)}–{Math.max(matchesPlayed.get(recommendedMatch.playerOneSignupId) ?? 0, matchesPlayed.get(recommendedMatch.playerTwoSignupId!) ?? 0)} kamper spilt</span>
             <small>Anbefalingen tar hensyn til ventetid og kampbelastning. Du velger selv hvilken kamp som starter.</small>
           </div>}
-          <h4>Neste kamper · velg selv</h4>
+          <h4>Ventende kamper · {queuedMatches.length} · velg selv</h4>
           {queuedMatches.length > 0
             ? <ol>{(showAllQueuedMatches ? queuedMatches : queuedMatches.slice(0, 5)).map((match) => {
               const matchCourt = selectedMatchCourts[match.id] ?? getAvailableTournamentMatchCourt(tournament, match)
@@ -813,8 +821,8 @@ function countCricketMarks(visits: Visit[]): CricketMarks {
 }
 
 function formatSavedMatchPlayers(match: SavedData['matches'][number]): string {
-  if (match.gameMode === 'stein5kamp') {
-    return match.players.map((player) => `${player.name}: ${player.score} poeng`).join(' · ')
+  if (match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell') {
+    return match.players.map((player) => `${player.name}: ${player.score} ${match.gameMode === 'steinkjerduell' ? 'treff' : 'poeng'}`).join(' · ')
   }
   if (match.players.some((player) => player.teamId)) {
     return (['A', 'B'] as const).map((teamId) => {
@@ -921,6 +929,8 @@ function isCourtNumber(value: number): value is CourtNumber {
 
 function App() {
   const [appSection, setAppSection] = useState<AppSection>('scoreboard')
+  const [showGameSetup, setShowGameSetup] = useState(false)
+  const [homeMenuOpen, setHomeMenuOpen] = useState(false)
   const [playerCount, setPlayerCount] = useState(2)
   const [gameMode, setGameMode] = useState<GameMode>('501')
   const [teamMode, setTeamMode] = useState(false)
@@ -967,6 +977,7 @@ function App() {
   const [scoreEditError, setScoreEditError] = useState('')
   const [message, setMessage] = useState('')
   const [savedData, setSavedData] = useState<SavedData>({ players: [], matches: [] })
+  const [savedDataReady, setSavedDataReady] = useState(false)
   const [databaseMessage, setDatabaseMessage] = useState('')
   const [session, setSession] = useState<Session | null>(null)
   const [guestName, setGuestName] = useState<string | null>(null)
@@ -1045,6 +1056,17 @@ function App() {
   const [profileMessage, setProfileMessage] = useState('')
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null)
   const [profileAvatarBusy, setProfileAvatarBusy] = useState(false)
+  const [scoreboardColors, setScoreboardColors] = useState<ScoreboardColors>(DEFAULT_SCOREBOARD_COLORS)
+  const [draftColors, setDraftColors] = useState<ScoreboardColors>(DEFAULT_SCOREBOARD_COLORS)
+  const [scoreboardColorsReady, setScoreboardColorsReady] = useState(false)
+  const [scoreboardColorsSaving, setScoreboardColorsSaving] = useState(false)
+  const [scoreboardColorsMessage, setScoreboardColorsMessage] = useState('')
+  const [playerColors, setPlayerColors] = useState<Record<string, ColorPair>>({})
+  const [playerColorsMessage, setPlayerColorsMessage] = useState('')
+  const [signupColors, setSignupColors] = useState<Record<string, ColorPair | null>>({})
+  const [signupColorsMessage, setSignupColorsMessage] = useState('')
+  const [signupColorsReady, setSignupColorsReady] = useState(false)
+  const [colorsRevision, setColorsRevision] = useState(0)
 
   useEffect(() => {
     clubTournamentsRef.current = clubTournaments
@@ -1083,6 +1105,8 @@ function App() {
   const activeTournamentMatchRecord = activeTournamentMatch
     ? activeTournament?.matches.find((match) => match.id === activeTournamentMatch.matchId) ?? null
     : null
+  const activePlayerOneSignupId = activeTournamentMatchRecord?.playerOneSignupId ?? ''
+  const activePlayerTwoSignupId = activeTournamentMatchRecord?.playerTwoSignupId ?? ''
   const activeTournamentRefereeId = activeTournament && activeTournamentMatchRecord
     ? getTournamentMatchRefereeSignupId(activeTournament, activeTournamentMatchRecord)
     : null
@@ -1191,6 +1215,7 @@ function App() {
   }, [session])
 
   useEffect(() => {
+    setSavedDataReady(false)
     if (supabase && !session && !guestName) {
       setSavedData({ players: [], matches: [] })
       setPlayerNames([])
@@ -1204,7 +1229,10 @@ function App() {
 
     let mounted = true
     void loadSavedData().then((data) => {
-      if (mounted) setSavedData(data)
+      if (mounted) {
+        setSavedData(data)
+        setSavedDataReady(true)
+      }
     }).catch(() => {
       if (mounted) setDatabaseMessage('Kunne ikke hente spillere og kamper. Sjekk tilkoblingen og prøv igjen.')
     })
@@ -1229,6 +1257,59 @@ function App() {
     })
     return () => { mounted = false }
   }, [appSection, session])
+
+  useEffect(() => {
+    let mounted = true
+    setScoreboardColors(DEFAULT_SCOREBOARD_COLORS)
+    setDraftColors(DEFAULT_SCOREBOARD_COLORS)
+    setScoreboardColorsReady(false)
+    setScoreboardColorsMessage('')
+    if (!session || !supabase) return () => { mounted = false }
+    void loadScoreboardColors(session.user.id).then((colors) => {
+      if (mounted) {
+        setScoreboardColors(colors)
+        setDraftColors(colors)
+        setScoreboardColorsReady(true)
+      }
+    }).catch(() => {
+      if (mounted) setScoreboardColorsMessage('Kunne ikke hente fargevalgene. Sjekk tilkoblingen og at databasen er oppdatert.')
+    })
+    return () => { mounted = false }
+  }, [session?.user.id, isOnline])
+
+  useEffect(() => {
+    let mounted = true
+    setPlayerColors({})
+    setPlayerColorsMessage('')
+    if (!session || !supabase) return () => { mounted = false }
+    void loadScoreboardPlayerColors().then((rows) => {
+      if (mounted) {
+        const colors = uniquePlayerColors(rows)
+        setPlayerColors(colors)
+        if (Object.keys(colors).length !== rows.length) setPlayerColorsMessage('Noen spillere er knyttet til flere kontoer. Deres egne farger vises ikke før profilen er avklart.')
+      }
+    }).catch(() => {
+      if (mounted) setPlayerColorsMessage('Kunne ikke hente spillernes farger. Sjekk tilkoblingen og at databasen er oppdatert.')
+    })
+    return () => { mounted = false }
+  }, [session?.user.id, isOnline, gamePhase, colorsRevision])
+
+  useEffect(() => {
+    let mounted = true
+    setSignupColors({})
+    setSignupColorsMessage('')
+    setSignupColorsReady(false)
+    if (!session || !supabase || !activePlayerOneSignupId || !activePlayerTwoSignupId) return () => { mounted = false }
+    void loadScoreboardSignupColors([activePlayerOneSignupId, activePlayerTwoSignupId]).then((colors) => {
+      if (mounted) {
+        setSignupColors(colors)
+        setSignupColorsReady(true)
+      }
+    }).catch(() => {
+      if (mounted) setSignupColorsMessage('Kunne ikke hente fargene fra turneringspåmeldingene. Sjekk tilkoblingen og at databasen er oppdatert.')
+    })
+    return () => { mounted = false }
+  }, [session?.user.id, isOnline, activePlayerOneSignupId, activePlayerTwoSignupId, colorsRevision])
 
   useEffect(() => {
     if ((appSection !== 'club-evenings' && appSection !== 'admin' && appSection !== 'tournament' && appSection !== 'ranking') || (supabase && !session)) return
@@ -1377,6 +1458,7 @@ function App() {
   }, [session, guestName])
 
   const currentPlayer = players[activePlayer]
+  const specialGame = gameMode === 'stein5kamp' || gameMode === 'steinkjerduell'
   const compactScoreboard = gameMode === '501' || gameMode === '121'
   const winner = players.find((player) => player.id === winnerId)
   const winnerDisplayName = winner ? teamDisplayName(players, winner) : ''
@@ -1394,7 +1476,7 @@ function App() {
   const dartHistoryLeg = winnerId ? legNumber - 1 : legNumber
   const dartHistoryVisits = (dartHistoryPlayer?.visits ?? []).filter((visit) => visit.legNumber === dartHistoryLeg)
   const dartHistoryVisitsShown = dartHistoryVisits.slice(0, 14)
-  const liveBoardActive = Boolean(session) && gamePhase !== 'setup' && players.length > 0 && gameMode !== 'stein5kamp' && !savedTournamentResultDate
+  const liveBoardActive = Boolean(session) && gamePhase !== 'setup' && players.length > 0 && gameMode !== 'stein5kamp' && gameMode !== 'steinkjerduell' && !savedTournamentResultDate
   const liveBoardKey = liveBoardActive ? JSON.stringify([courtNumber, activeTournamentMatch?.progressId, activeTournamentRefereeName, gameMode, bestOfLegs, legNumber, activePlayer, matchWinnerId, players.map((player) => [player.name, player.score, player.visits.length, player.teamId]), legsWon]) : ''
   useEffect(() => {
     if (!liveBoardActive) return
@@ -1464,7 +1546,8 @@ function App() {
   function selectGameMode(mode: GameMode) {
     cancelCoinFlip()
     setGameMode(mode)
-    if (mode === 'stein5kamp') {
+    setMessage('')
+    if (mode === 'stein5kamp' || mode === 'steinkjerduell') {
       setTeamMode(false)
       setPlayerCount(2)
       setRosterSlot((slot) => Math.min(slot, 1))
@@ -1481,7 +1564,15 @@ function App() {
 
   function beginGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (gameMode !== 'stein5kamp' && playerCount > 1 && useCoinToss && (coinResult === null || coinStarterIndex === null)) return
+    if (gameMode === 'steinkjerduell' && !savedDataReady) {
+      setMessage('Spillerhistorikken er ikke tilgjengelig ennå. Last siden på nytt hvis problemet fortsetter.')
+      return
+    }
+    if (gameMode !== 'stein5kamp' && gameMode !== 'steinkjerduell' && playerCount > 1 && useCoinToss && (coinResult === null || coinStarterIndex === null)) return
+    if (gameMode === 'steinkjerduell' && (!names.every((name) => name.trim()) || names[0].trim().toLocaleLowerCase('nb-NO') === names[1].trim().toLocaleLowerCase('nb-NO'))) {
+      setMessage('Skriv inn to forskjellige spillernavn for å lagre personlig fremgang.')
+      return
+    }
     const roster = names.map((name, index) => ({
       id: `${Date.now()}-${index}`,
       name: name.trim() || `Spiller ${index + 1}`,
@@ -1496,7 +1587,7 @@ function App() {
     setLegsWon(Object.fromEntries(roster.map((player) => [player.id, 0])))
     setMatchWinnerId(null)
     setLegStarterIndex(0)
-    setGamePhase(gameMode === 'stein5kamp' ? 'playing' : roster.length > 1 ? 'bull-off' : 'playing')
+    setGamePhase(gameMode === 'stein5kamp' || gameMode === 'steinkjerduell' ? 'playing' : roster.length > 1 ? 'bull-off' : 'playing')
     setBullWinnerId('')
     setWinnerId(null)
     setHistory([])
@@ -1645,7 +1736,7 @@ function App() {
       setPlayerNames([displayName, ''])
       setSavedData({ players: [], matches: [] })
       setAppSection('scoreboard')
-      newGame()
+      resetCurrentGame()
       setAuthMessage('')
       setDatabaseMessage('')
       setEmailReportMessage('')
@@ -1976,6 +2067,7 @@ function App() {
   function newGame() {
     if (activeTournamentMatch && matchWinnerId) return
     resetCurrentGame()
+    setShowGameSetup(false)
   }
 
   async function saveStein5KampResult(result: Stein5KampResult) {
@@ -2013,6 +2105,36 @@ function App() {
       setDatabaseMessage(error instanceof Error
         ? `5-kampresultatet kunne ikke lagres: ${error.message}`
         : '5-kampresultatet kunne ikke lagres.')
+      throw error
+    }
+  }
+
+  async function saveDuelResult(scores: [DuelScore, DuelScore]) {
+    const totals = scores.map((score) => score.visits.reduce((sum, hits) => sum + hits, 0))
+    const isDraw = totals[0] === totals[1]
+    const match: SavedData['matches'][number] = {
+      id: `duell-${players[0].id}`,
+      playedAt: new Date().toISOString(),
+      winnerName: isDraw ? 'Uavgjort' : players[totals[0] > totals[1] ? 0 : 1].name,
+      courtNumber,
+      gameMode: 'steinkjerduell',
+      players: players.slice(0, 2).map((player, index) => ({
+        name: player.name, score: totals[index], legsWon: 0, average3: 0, pointsScored: 0,
+        dartsThrown: 0, tons: 0, oneEighties: 0, highestVisit: 0, fastestCheckoutDarts: null,
+        visits: [], duelScore: scores[index],
+      })),
+    }
+    try {
+      await saveFinishedMatch(match)
+      const sync = supabase && session && navigator.onLine ? await syncPendingChanges() : null
+      const data = await loadSavedData()
+      setSavedData({ ...data, matches: [match, ...data.matches.filter((savedMatch) => savedMatch.id !== match.id)] })
+      setDatabaseMessage(sync && sync.pending > 0
+        ? `Resultatet er lagret på enheten, men venter på synkronisering.${sync.issues.length ? ` ${sync.issues.map((issue) => issue.message).join(' ')}` : ''}`
+        : supabase && session && !navigator.onLine ? 'Resultatet er lagret på enheten og synkroniseres når nettet er tilbake.' : '')
+    } catch (error) {
+      const detail = error instanceof Error ? `: ${error.message}` : '.'
+      setDatabaseMessage(`Duellen kunne ikke lagres${detail}`)
       throw error
     }
   }
@@ -2952,19 +3074,20 @@ function App() {
   }
 
   if (supabase && authLoading) {
-    return <main className="app-shell auth-shell"><div className="auth-panel"><p className="eyebrow">STEINKJER DART-X</p><h1>Kontrollerer innlogging …</h1></div></main>
+    return <main className="app-shell auth-shell site-themed"><div className="auth-panel"><p className="eyebrow">STEINKJER DART-X</p><h1>Kontrollerer innlogging …</h1></div></main>
   }
 
   if (import.meta.env.PROD && !supabase) {
-    return <main className="app-shell auth-shell"><div className="auth-panel"><p className="eyebrow">STEINKJER DART-X</p><h1>Innlogging er ikke konfigurert</h1><p>Appen må kobles til Supabase før den kan brukes på nett. Se README for oppsett.</p></div></main>
+    return <main className="app-shell auth-shell site-themed"><div className="auth-panel"><p className="eyebrow">STEINKJER DART-X</p><h1>Innlogging er ikke konfigurert</h1><p>Appen må kobles til Supabase før den kan brukes på nett. Se README for oppsett.</p></div></main>
   }
 
   if (supabase && ((!session && !guestName) || authMode === 'update-password')) {
     const isPasswordReset = authMode === 'reset'
     const isPasswordUpdate = authMode === 'update-password'
-    return <main className="app-shell auth-shell">
-      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div></header>
-      <section className="auth-layout">
+    return <main className={`app-shell auth-shell site-themed${authMode === 'login' ? ' home-shell' : ''}`}>
+      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div>{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</header>
+      {authMode === 'login' && <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => { setShowGameSetup(true); document.getElementById('innlogging')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />}
+      <section className="auth-layout" id="innlogging">
         <div className="auth-copy"><p className="eyebrow">STEINKJER DART-X / KLUBB</p><h1>501<span className="title-period">.</span></h1><p className="intro">{isPasswordUpdate ? 'Velg et nytt passord for å få tilgang til klubbens poengtavle.' : isPasswordReset ? 'Skriv inn e-postadressen til kontoen din, så sender vi deg en tilbakestillingslenke.' : 'Logg inn for å se spillerlisten og kampene til klubben.'}</p></div>
         <form className="auth-panel" onSubmit={submitAuth}>
           <p className="eyebrow">{authMode === 'signup' ? 'NY BRUKER' : isPasswordReset || isPasswordUpdate ? 'GJENOPPRETT TILGANG' : 'KLUBBTILGANG'}</p>
@@ -2999,21 +3122,29 @@ function App() {
           <p className="eyebrow">SISTE KAMPER</p>
           {publicMatches.length === 0
             ? <p className="club-home-empty">{isOnline ? 'Ingen kamper å vise ennå.' : 'Du er offline.'}</p>
-            : <ul>{publicMatches.map((match) => <li key={match.id}><span className="club-home-match-date">{new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short' }).format(new Date(match.playedAt))}</span><span className="club-home-match-players">{match.players.length > 0 ? match.players.map((player) => `${player.name} ${match.gameMode === 'stein5kamp' ? player.score ?? 0 : player.legsWon}`).join(' – ') : match.winnerName}</span><strong>{match.winnerName === 'Uavgjort' ? 'Uavgjort' : `${match.winnerName} vant`}</strong></li>)}</ul>}
+            : <ul>{publicMatches.map((match) => <li key={match.id}><span className="club-home-match-date">{new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short' }).format(new Date(match.playedAt))}</span><span className="club-home-match-players">{match.players.length > 0 ? match.players.map((player) => `${player.name} ${match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell' ? player.score ?? 0 : player.legsWon}`).join(' – ') : match.winnerName}</span><strong>{match.winnerName === 'Uavgjort' ? 'Uavgjort' : `${match.winnerName} vant`}</strong></li>)}</ul>}
         </div>
       </section>
       <LiveBoards compact />
     </main>
   }
 
+  const isGameHome = appSection === 'scoreboard' && players.length === 0 && !showGameSetup
+  const activeBoardColors = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing'
+    && gameMode !== 'stein5kamp' && gameMode !== 'steinkjerduell' ? scoreboardColors.board : null
+  const boardStyle = activeBoardColors
+    ? { '--board-background': activeBoardColors.background, '--board-text': activeBoardColors.text } as CSSProperties
+    : undefined
+
   return (
-    <main className="app-shell">
+    <main className={`app-shell site-themed${isGameHome ? ' home-shell' : ''}${activeBoardColors ? ' scoreboard-custom' : ''}`} style={boardStyle}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="Steinkjer DART-X, tilbake til start" onClick={(event) => { event.preventDefault(); setAppSection('scoreboard'); newGame() }}>
           <img className="brand-logo" src="/logo.png" alt="" />
           <span>STEINKJER <span className="brand-dot">DART-X</span></span>
         </a>
-        <nav className="topbar-nav" aria-label="Hovedmeny">
+        {isGameHome && <button className="home-nav-toggle" type="button" aria-expanded={homeMenuOpen} aria-controls="main-navigation" onClick={() => setHomeMenuOpen((open) => !open)}>{homeMenuOpen ? 'Lukk meny' : 'Meny'} <span aria-hidden="true">{homeMenuOpen ? '×' : '☰'}</span></button>}
+        <nav id="main-navigation" className={`topbar-nav${homeMenuOpen ? ' is-open' : ''}`} aria-label="Hovedmeny">
           <div className="topbar-nav-group" aria-label="Klubb">
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}>Live</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'players' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'players' ? 'scoreboard' : 'players')}>Spillere</button>
@@ -3027,7 +3158,7 @@ function App() {
           </div>}
         </nav>
         <div className="topbar-actions">
-          <div className="topbar-meta">{isOnline ? <span className="live-dot" /> : <span className="offline-dot" />} {isOnline ? gameMode === 'cricket' ? 'CRICKET' : `${gameMode} / DOBBEL UT` : 'OFFLINE'} <span className="court-indicator">BANE {courtNumber}</span>{(guestName || !supabase) && <span className="local-mode-tag">{guestName ? `GJEST: ${guestName}` : 'LOKAL MODUS'}</span>}</div>
+          <div className="topbar-meta">{isOnline ? <span className="live-dot" /> : <span className="offline-dot" />} {isOnline ? gameMode === 'cricket' ? 'CRICKET' : gameMode === 'steinkjerduell' ? 'STEINKJER-DUELLEN' : gameMode === 'stein5kamp' ? 'STEINS 5-KAMP' : `${gameMode} / DOBBEL UT` : 'OFFLINE'} <span className="court-indicator">BANE {courtNumber}</span>{(guestName || !supabase) && <span className="local-mode-tag">{guestName ? `GJEST: ${guestName}` : 'LOKAL MODUS'}</span>}</div>
           <InstallAppButton className="sign-out-button" />
           {session && <button className="sign-out-button" type="button" onClick={signOut}>Logg ut</button>}
           {guestName && <button className="sign-out-button" type="button" onClick={exitGuest}>Avslutt gjesteøkt</button>}
@@ -3255,6 +3386,7 @@ function App() {
                 setProfileMessage('')
                 void saveLinkedPlayerId(session.user.id, profilePlayerId).then(() => {
                   setLinkedPlayerId(profilePlayerId)
+                  setColorsRevision((revision) => revision + 1)
                   setProfileMessage('Spillerprofilen er lagret.')
                 }).catch((error: unknown) => {
                   setProfileMessage(error instanceof Error ? error.message : 'Spillerprofilen kunne ikke lagres.')
@@ -3290,6 +3422,45 @@ function App() {
               <div><strong>{careerStats.highestVisit}</strong><span>HØYESTE TUR</span></div>
               <p>{careerStats.dartsThrown} piler registrert i kamparkivet.</p>
             </div>}
+            <section className="scoreboard-color-settings" aria-labelledby="scoreboard-color-title">
+              <h3 id="scoreboard-color-title">Farger på poengtavlen</h3>
+              <p>Spillerkortet følger den tilknyttede spillerprofilen i trening og turnering. Tavlefargene brukes når du er innlogget på enheten.</p>
+              {!linkedPlayerId && <p>Knytt kontoen til en spillerprofil for å vise spillerkortfargene dine.</p>}
+              <form onSubmit={(event) => {
+                event.preventDefault()
+                setScoreboardColorsSaving(true)
+                setScoreboardColorsMessage('')
+                void saveScoreboardColors(session.user.id, draftColors).then(() => {
+                  setScoreboardColors(draftColors)
+                  setColorsRevision((revision) => revision + 1)
+                  setScoreboardColorsMessage('Fargevalgene er lagret på kontoen.')
+                }).catch(() => {
+                  setScoreboardColorsMessage('Fargevalgene kunne ikke lagres. Sjekk tilkoblingen og at databasen er oppdatert.')
+                }).finally(() => setScoreboardColorsSaving(false))
+              }}>
+                {([
+                  { key: 'player', title: 'Eget spillerkort', defaultColors: { background: '#1d3d30', text: '#ffffff' } },
+                  { key: 'board', title: 'Hele poengtavlen', defaultColors: { background: '#0c0c0b', text: '#f7f3e7' } },
+                ] as const).map(({ key, title, defaultColors }) => {
+                  const colors = draftColors[key]
+                  return <fieldset key={key} disabled={!scoreboardColorsReady || scoreboardColorsSaving || !isOnline}>
+                    <legend>{title}</legend>
+                    <label className="scoreboard-color-toggle"><input type="checkbox" checked={colors !== null} onChange={(event) => setDraftColors((current) => ({ ...current, [key]: event.target.checked ? defaultColors : null }))} /> Bruk egne farger</label>
+                    {colors && <>
+                      <div className="scoreboard-color-fields">
+                        <label>Bakgrunn <input type="color" value={colors.background} onChange={(event) => setDraftColors((current) => ({ ...current, [key]: { ...colors, background: event.target.value } }))} /></label>
+                        <label>Tekst <input type="color" value={colors.text} onChange={(event) => setDraftColors((current) => ({ ...current, [key]: { ...colors, text: event.target.value } }))} /></label>
+                      </div>
+                      <div className="scoreboard-color-preview" style={{ backgroundColor: colors.background, color: colors.text }}>Spiller · 501</div>
+                      {contrastRatio(colors) < 4.5 && <p className="scoreboard-color-warning" role="status">Lav kontrast kan gjøre teksten vanskelig å lese.</p>}
+                    </>}
+                  </fieldset>
+                })}
+                <button className="primary-button profile-save-button" type="submit" disabled={!scoreboardColorsReady || scoreboardColorsSaving || !isOnline}>{scoreboardColorsSaving ? 'LAGRER …' : 'Lagre farger'}</button>
+              </form>
+              {scoreboardColorsMessage && <p className="profile-message" role="status">{scoreboardColorsMessage}</p>}
+              {!isOnline && <p className="profile-message">Du må være på nett for å lagre farger på kontoen.</p>}
+            </section>
           </section>
         </section>
       ) : appSection === 'club-evenings' ? (
@@ -3343,29 +3514,32 @@ function App() {
             {!supabase && <p className="club-local-note">Påmeldingene lagres bare på denne enheten i lokal modus.</p>}
           </section>
         </section>
+      ) : isGameHome ? (
+        <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => setShowGameSetup(true)} />
       ) : players.length === 0 ? (
         <section className="setup-layout">
           <div className="setup-copy">
+            <button className="text-button setup-home-button" type="button" onClick={() => setShowGameSetup(false)}>← Tilbake til spillvalg</button>
             <p className="eyebrow">KAMPROM / 01</p>
-            <h1 className={gameMode === 'stein5kamp' ? 'title-long' : undefined}>{gameMode === 'cricket' ? 'Cricket' : gameMode === 'stein5kamp' ? 'Steins 5-kamp' : gameMode}<span className="title-period">.</span></h1>
-            <p className="intro">{gameMode === 'cricket' ? 'Lukk feltene fra 15 til 20 og bull før motstanderen.' : gameMode === '121' ? 'Start på 121 poeng. Avslutt med en dobbel.' : gameMode === 'stein5kamp' ? 'Konkurrer i fem dartspill. Høyest sammenlagt poengsum vinner.' : 'Følg poengene. Se hvem som leder.'}</p>
-            <div className="rules-line"><span>{gameMode === 'cricket' ? '15–20 + BULL' : gameMode === 'stein5kamp' ? 'FEM SPILL' : gameMode}</span><i /> {gameMode === 'cricket' ? 'TRE TREFF LUKKER' : gameMode === 'stein5kamp' ? 'TO SPILLERE' : 'DOBBEL UT'} <i /> {gameMode === 'cricket' ? 'FLERE POENG VINNER' : gameMode === 'stein5kamp' ? 'HØYEST SUM VINNER' : 'FØRST TIL NULL'}</div>
+            <h1 className={specialGame ? 'title-long' : undefined}>{gameMode === 'cricket' ? 'Cricket' : gameMode === 'stein5kamp' ? 'Steins 5-kamp' : gameMode === 'steinkjerduell' ? 'Steinkjer-duellen' : gameMode}<span className="title-period">.</span></h1>
+            <p className="intro">{gameMode === 'cricket' ? 'Lukk feltene fra 15 til 20 og bull før motstanderen.' : gameMode === '121' ? 'Start på 121 poeng. Avslutt med en dobbel.' : gameMode === 'stein5kamp' ? 'Konkurrer i fem dartspill. Høyest sammenlagt poengsum vinner.' : gameMode === 'steinkjerduell' ? 'Ni piler, din egen dobbel og en sjanse til å slå ditt forrige resultat.' : 'Følg poengene. Se hvem som leder.'}</p>
+            <div className="rules-line"><span>{gameMode === 'cricket' ? '15–20 + BULL' : gameMode === 'stein5kamp' ? 'FEM SPILL' : gameMode === 'steinkjerduell' ? '9 PILER' : gameMode}</span><i /> {gameMode === 'cricket' ? 'TRE TREFF LUKKER' : specialGame ? 'TO SPILLERE' : 'DOBBEL UT'} <i /> {gameMode === 'cricket' ? 'FLERE POENG VINNER' : gameMode === 'stein5kamp' ? 'HØYEST SUM VINNER' : gameMode === 'steinkjerduell' ? 'PERSONLIG UTFORDRING' : 'FØRST TIL NULL'}</div>
           </div>
           <form className="setup-panel" onSubmit={beginGame}>
             <div className="panel-heading"><div><p className="eyebrow">NY KAMP</p><h2>Hvem spiller?</h2></div><span className="panel-index">01 — 02</span></div>
-            {gameMode === 'stein5kamp'
-              ? <p className="five-setup-note">Steins 5-kamp spilles av to spillere gjennom fem poengspill.</p>
+            {specialGame
+              ? <p className="five-setup-note">{gameMode === 'stein5kamp' ? 'Steins 5-kamp spilles av to spillere gjennom fem poengspill.' : 'To spillere får hver sin automatiske dobbelutfordring.'}</p>
               : <fieldset className="player-count">
               <legend>ANTALL SPILLERE</legend>
               <div className="count-options">{[1, 2, 3, 4].filter((count) => gameMode !== 'cricket' || count > 1).map((count) => <button key={count} type="button" disabled={teamMode && count !== 4} aria-pressed={playerCount === count} className={playerCount === count ? 'count-option selected' : 'count-option'} onClick={() => { cancelCoinFlip(); setPlayerCount(count); setRosterSlot((slot) => Math.min(slot, count - 1)); setCoinResult(null); setCoinStarterIndex(null) }}>{count}</button>)}</div>
             </fieldset>}
-            {gameMode !== 'stein5kamp' && <label className="manual-double-toggle team-mode-toggle"><input type="checkbox" checked={teamMode} onChange={(event) => { const enabled = event.target.checked; cancelCoinFlip(); if (enabled) teamPreviousPlayerCount.current = playerCount; const nextPlayerCount = enabled ? 4 : teamPreviousPlayerCount.current; setTeamMode(enabled); setPlayerCount(nextPlayerCount); setPlayerNames((current) => Array.from({ length: nextPlayerCount }, (_, index) => current[index] ?? '')); setRosterSlot((slot) => Math.min(slot, nextPlayerCount - 1)); setCoinResult(null); setCoinStarterIndex(null) }} /><span className="custom-check" aria-hidden="true" />Spill dobler · 2 mot 2</label>}
+            {!specialGame && <label className="manual-double-toggle team-mode-toggle"><input type="checkbox" checked={teamMode} onChange={(event) => { const enabled = event.target.checked; cancelCoinFlip(); if (enabled) teamPreviousPlayerCount.current = playerCount; const nextPlayerCount = enabled ? 4 : teamPreviousPlayerCount.current; setTeamMode(enabled); setPlayerCount(nextPlayerCount); setPlayerNames((current) => Array.from({ length: nextPlayerCount }, (_, index) => current[index] ?? '')); setRosterSlot((slot) => Math.min(slot, nextPlayerCount - 1)); setCoinResult(null); setCoinStarterIndex(null) }} /><span className="custom-check" aria-hidden="true" />Spill dobler · 2 mot 2</label>}
             <fieldset className="match-format game-mode-format">
               <legend>SPILLTYPE</legend>
-              <div className="game-mode-options">{([{ id: '501', label: '501' }, { id: 'cricket', label: 'Cricket' }, { id: '121', label: '121 utgang' }, { id: 'stein5kamp', label: 'Steins 5-kamp' }] as const).map((mode) => <button key={mode.id} type="button" aria-pressed={gameMode === mode.id} className={gameMode === mode.id ? 'format-option selected' : 'format-option'} onClick={() => selectGameMode(mode.id)}>{mode.label}</button>)}</div>
-              <p>{gameMode === 'cricket' ? 'Tre treff lukker 15–20 og bull. Treff på lukkede felt gir poeng så lenge motstanderen har feltet åpent.' : gameMode === '121' ? 'Hver runde starter på 121. Dobbel ut gjelder.' : gameMode === 'stein5kamp' ? 'Superscore, Double Machine, Litt her og litt der, Utgangenes konge og Bullworker.' : 'Først til valgt antall legg vinner kampen.'}</p>
+              <div className="game-mode-options">{([{ id: '501', label: '501' }, { id: 'cricket', label: 'Cricket' }, { id: '121', label: '121 utgang' }, { id: 'stein5kamp', label: 'Steins 5-kamp' }, { id: 'steinkjerduell', label: 'Steinkjer-duellen' }] as const).map((mode) => <button key={mode.id} type="button" aria-pressed={gameMode === mode.id} className={gameMode === mode.id ? 'format-option selected' : 'format-option'} onClick={() => selectGameMode(mode.id)}>{mode.label}</button>)}</div>
+              <p>{gameMode === 'cricket' ? 'Tre treff lukker 15–20 og bull. Treff på lukkede felt gir poeng så lenge motstanderen har feltet åpent.' : gameMode === '121' ? 'Hver runde starter på 121. Dobbel ut gjelder.' : gameMode === 'stein5kamp' ? 'Superscore, Double Machine, Litt her og litt der, Utgangenes konge og Bullworker.' : gameMode === 'steinkjerduell' ? 'Tre turer på en dobbel valgt ut fra dine tidligere dueller.' : 'Først til valgt antall legg vinner kampen.'}</p>
             </fieldset>
-            {gameMode !== 'stein5kamp' && <fieldset className="match-format">
+            {!specialGame && <fieldset className="match-format">
               <legend>KAMPFORMAT</legend>
               <div className="format-options">{([3, 5, 7, 9] as const).map((format) => <button key={format} type="button" aria-pressed={bestOfLegs === format} className={bestOfLegs === format ? 'format-option selected' : 'format-option'} onClick={() => setBestOfLegs(format)}>Best av {format}</button>)}</div>
               <p>Først til {Math.ceil(bestOfLegs / 2)} {gameMode === '121' ? Math.ceil(bestOfLegs / 2) === 1 ? 'runde' : roundWordPlural : Math.ceil(bestOfLegs / 2) === 1 ? 'legg' : roundWordPlural} vinner kampen.</p>
@@ -3395,30 +3569,34 @@ function App() {
                 })}</ul>
               </> : <p className="player-library-empty">Spillerlisten er tom. Legg til et navn for å begynne.</p>}
             </section>
-            {playerCount > 1 && gameMode !== 'stein5kamp' && <div className="coin-toss-control">
+            {playerCount > 1 && !specialGame && <div className="coin-toss-control">
               <label className="manual-double-toggle"><input type="checkbox" checked={useCoinToss} onChange={(event) => { cancelCoinFlip(); setUseCoinToss(event.target.checked); setCoinResult(null); setCoinStarterIndex(null) }} /><span className="custom-check" aria-hidden="true" />Bruk myntkast</label>
               {useCoinToss ? <><p className="coin-choice-label">KAST MYNTEN FOR Å TREKKE FØRSTE KASTER</p>
                 <CoinTossButton disabled={false} flipping={coinFlipping} landingSide={coinLandingSide} result={coinResult} onClick={tossCoin} />
                 <p role="status">{coinFlipping ? 'Mynten snurrer …' : coinResult === null ? 'Mynten trekker tilfeldig hvem som kaster først mot bull.' : `${coinResult === 'kron' ? 'Kron' : 'Mynt'} kom opp. ${coinStarterIndex === null ? 'Første kaster er trukket.' : names[coinStarterIndex] || `Spiller ${coinStarterIndex + 1}`} kaster først mot bull.`}</p></> : <p role="status">Myntkast er av. {names[0] || 'Spiller 1'} kaster først mot bull.</p>}
             </div>}
-            <button className="primary-button start-button" type="submit" disabled={gameMode !== 'stein5kamp' && playerCount > 1 && useCoinToss && coinStarterIndex === null}>{gameMode === 'stein5kamp' ? 'Start 5-kamp' : playerCount > 1 ? 'Start bullkast' : 'Start kamp'} <span aria-hidden="true">↗</span></button>
-            <p className="form-note">{gameMode === 'stein5kamp' ? 'Resultatet lagres i kamparkivet når alle fem spillene er registrert. ' : playerCount > 1 ? useCoinToss ? 'Myntkastet bestemmer rekkefølgen for bullkastet. ' : 'Uten myntkast følger rekkefølgen spillerlisten. ' : ''}Spillernavn lagres automatisk.</p>
+            {specialGame && message && <p className="five-error" role="alert">{message}</p>}
+            {gameMode === 'steinkjerduell' && !savedDataReady && <p className="form-note" role="status">Spillerhistorikken er ikke klar. Sjekk eventuelle feilmeldinger eller last siden på nytt.</p>}
+            <button className="primary-button start-button" type="submit" disabled={(gameMode === 'steinkjerduell' && !savedDataReady) || (!specialGame && playerCount > 1 && useCoinToss && coinStarterIndex === null)}>{gameMode === 'stein5kamp' ? 'Start 5-kamp' : gameMode === 'steinkjerduell' ? 'Start duellen' : playerCount > 1 ? 'Start bullkast' : 'Start kamp'} <span aria-hidden="true">↗</span></button>
+            <p className="form-note">{gameMode === 'stein5kamp' ? 'Resultatet lagres i kamparkivet når alle fem spillene er registrert. ' : gameMode === 'steinkjerduell' ? 'Bruk de samme navnene neste gang for å sammenligne resultater. ' : playerCount > 1 ? useCoinToss ? 'Myntkastet bestemmer rekkefølgen for bullkastet. ' : 'Uten myntkast følger rekkefølgen spillerlisten. ' : ''}Spillernavn lagres automatisk.</p>
           </form>
           {savedData.matches.length > 0 && <section className="saved-history" aria-label="Kamphistorikk">
             <div className="saved-history-heading"><div><p className="eyebrow">LAGRET HISTORIKK</p><h2>Kamparkiv</h2></div><span>{filteredSavedMatches.length} / {savedData.matches.length} KAMPER</span><button type="button" disabled={filteredSavedMatches.length === 0} onClick={() => { if (!exportMatchesPdf(filteredSavedMatches)) setDatabaseMessage('Nettleseren blokkerte utskriftsvinduet. Tillat popup og prøv igjen.') }}>Eksporter PDF</button></div>
             <div className="history-filters">
               <label className="history-filter-search"><span>SØK SPILLER ELLER LAG</span><input type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Navn" /></label>
-              <label><span>SPILLTYPE</span><select value={historyGameMode} onChange={(event) => setHistoryGameMode(event.target.value as GameMode | 'all')}><option value="all">Alle</option><option value="501">501</option><option value="cricket">Cricket</option><option value="121">121 utgang</option><option value="stein5kamp">Steins 5-kamp</option></select></label>
+              <label><span>SPILLTYPE</span><select value={historyGameMode} onChange={(event) => setHistoryGameMode(event.target.value as GameMode | 'all')}><option value="all">Alle</option><option value="501">501</option><option value="cricket">Cricket</option><option value="121">121 utgang</option><option value="stein5kamp">Steins 5-kamp</option><option value="steinkjerduell">Steinkjer-duellen</option></select></label>
               <label><span>BANE</span><select value={historyCourt} onChange={(event) => setHistoryCourt(event.target.value === 'all' ? 'all' : Number(event.target.value) as CourtNumber)}><option value="all">Alle</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court}>Bane {court}</option>)}</select></label>
             </div>
             {filteredSavedMatches.length > 0 ? <ul className="saved-history-list">{filteredSavedMatches.map((match) => <li key={match.id}>
               <div className="history-match-main"><time dateTime={match.playedAt}>{new Intl.DateTimeFormat('nb-NO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(match.playedAt))}</time><strong>{match.winnerName === 'Uavgjort' ? 'Uavgjort' : `${match.winnerName} vant`}</strong></div>
-              <span className="history-match-summary">Bane {match.courtNumber ?? 1} · {match.gameMode === 'cricket' ? 'Cricket' : match.gameMode === '121' ? '121 utgang' : match.gameMode === 'stein5kamp' ? 'Steins 5-kamp' : '501'} · {formatSavedMatchPlayers(match)}{match.bestOfLegs ? ` · Best av ${match.bestOfLegs}` : ''}</span>
+              <span className="history-match-summary">Bane {match.courtNumber ?? 1} · {match.gameMode === 'cricket' ? 'Cricket' : match.gameMode === '121' ? '121 utgang' : match.gameMode === 'stein5kamp' ? 'Steins 5-kamp' : match.gameMode === 'steinkjerduell' ? 'Steinkjer-duellen' : '501'} · {formatSavedMatchPlayers(match)}{match.bestOfLegs ? ` · Best av ${match.bestOfLegs}` : ''}</span>
               <div className="history-match-actions"><button className="history-details-button" type="button" onClick={() => setSelectedMatch(match)}>Vis detaljer</button>{match.finishMethod && <button className="reopen-match-button" type="button" onClick={() => reopenSavedMatch(match)}>Åpne kampen igjen</button>}{matchPendingDeleteId === match.id ? <><span className="history-delete-prompt" role="status">Slette kampen?</span><button className="history-delete-confirm" type="button" onClick={() => void removeSavedMatch(match.id)}>Ja, slett</button><button className="history-delete-cancel" type="button" onClick={() => setMatchPendingDeleteId(null)}>Avbryt</button></> : <button className="history-delete-button" type="button" aria-label={`Slett kamp vunnet av ${match.winnerName}`} onClick={() => setMatchPendingDeleteId(match.id)}>Slett</button>}</div>
             </li>)}</ul> : <p className="saved-history-empty">Ingen kamper passer til søket.</p>}
           </section>}
           <div className="setup-stamp" aria-hidden="true">NORSK<br />DART<br /><b>{gameMode === 'stein5kamp' ? '5K' : '501'}</b></div>
         </section>
+      ) : gameMode === 'steinkjerduell' && gamePhase === 'playing' ? (
+        <SteinkjerDuel key={players.map((player) => player.id).join('-')} players={[players[0].name, players[1].name]} matches={savedData.matches} onExit={newGame} onFinish={saveDuelResult} />
       ) : gameMode === 'stein5kamp' && gamePhase === 'playing' ? (
         <Stein5KampGame
           key={players.map((player) => player.id).join('-')}
@@ -3461,6 +3639,7 @@ function App() {
         </section>
       ) : (
         <section className={`game-layout${compactScoreboard ? ' tournament-scoreboard' : ''}${compactScoreboard && players.length === 2 ? ' two-player-scoreboard' : ''}`}>
+          {(signupColorsMessage || playerColorsMessage || scoreboardColorsMessage && !scoreboardColorsReady) && <p className="scoreboard-colors-message" role="status">{signupColorsMessage || playerColorsMessage || scoreboardColorsMessage}</p>}
           <div className="game-heading">
             <div><p className="eyebrow">{matchWinnerId ? <>KAMPEN ER AVGJORT <span className="heading-slash">/</span> BEST AV {bestOfLegs}</> : <>KAMPROM / 01 <span className="heading-slash">/</span> {roundWord} {String(legNumber).padStart(2, '0')} <span className="heading-slash">/</span> BEST AV {bestOfLegs}</>}</p><h1>{gameMode === 'cricket' ? 'Cricket' : gameMode}<span className="title-period">.</span></h1></div>
             {compactScoreboard && players.length === 2 && <div className="tournament-legs-score" aria-label={`${roundWord}: ${players[0].name} ${legsWon[players[0].id] ?? 0}, ${players[1].name} ${legsWon[players[1].id] ?? 0}`}><span>{roundWord}</span><strong>{legsWon[players[0].id] ?? 0} <i>–</i> {legsWon[players[1].id] ?? 0}</strong></div>}
@@ -3487,8 +3666,12 @@ function App() {
                 : legsWon[player.id] ?? 0
               const isTeamWinner = Boolean(teamMode && winner && player.teamId === winner.teamId)
               const stats = summarizePlayer(player, playerLegsWon)
+              const signupId = player.id === activeTournamentMatch?.playerOneId ? activePlayerOneSignupId
+                : player.id === activeTournamentMatch?.playerTwoId ? activePlayerTwoSignupId : null
+              const colors = signupId && !signupColorsReady ? undefined : resolvePlayerColors(player.name, signupId, playerColors, signupColors)
+              const playerStyle = colors ? { '--player-background': colors.background, '--player-text': colors.text } as CSSProperties : undefined
               return (
-                <article className={`player-card${isActive ? ' is-active' : ''}${player.id === winnerId || isTeamWinner ? ' is-winner' : ''}`} key={player.id}>
+                <article className={`player-card${isActive ? ' is-active' : ''}${player.id === winnerId || isTeamWinner ? ' is-winner' : ''}${colors ? ' has-custom-colors' : ''}`} style={playerStyle} key={player.id}>
                   <div className="player-card-top"><div className="player-name-wrap"><span className="player-number">{String(index + 1).padStart(2, '0')}</span><h2>{player.name}</h2>{player.teamId && <span className="player-team-tag">LAG {player.teamId}</span>}</div>{isActive && <span className="turn-tag"><span className="live-dot" /> DIN TUR</span>}{(player.id === winnerId || isTeamWinner) && <span className="winner-tag">{teamMode ? 'LAGSEIER' : `${roundWord}VINNER`}</span>}</div>
                   {gameMode === 'cricket' ? <div className="score-display cricket-score" aria-label={`${player.score} poeng`}>{player.score}<span>POENG</span></div> : <button className="score-display score-edit-button" type="button" disabled={winnerId !== null} aria-label={`Rett poengsummen til ${player.score} for ${player.name}`} onClick={() => editPlayerScore(player)}>{player.score}<span className="score-edit-cue">{player.scoreCorrected ? 'POENGSUM RETTET' : 'TRYKK PÅ POENGSUMMEN FOR Å RETTE'}</span></button>}
                   {gameMode === 'cricket' && <div className="cricket-mark-board" aria-label={`Cricket-felt for ${player.name}`}>{CRICKET_TARGETS.map((target) => {
@@ -3597,11 +3780,14 @@ function App() {
         </section>
       )}
       {selectedMatch && <div className="history-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedMatch(null) }}><section className="history-dialog" role="dialog" aria-modal="true" aria-labelledby="history-dialog-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape') setSelectedMatch(null) }}>
-        <header className="history-dialog-heading"><div><p className="eyebrow">ARKIVERT KAMP · BANE {selectedMatch.courtNumber ?? 1}</p><h2 id="history-dialog-title">{selectedMatch.winnerName === 'Uavgjort' ? 'Kampen endte uavgjort.' : `${selectedMatch.winnerName} vant`}</h2><p>{new Intl.DateTimeFormat('nb-NO', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(selectedMatch.playedAt))} · {selectedMatch.gameMode === 'cricket' ? 'Cricket' : selectedMatch.gameMode === '121' ? '121 utgang' : selectedMatch.gameMode === 'stein5kamp' ? 'Steins 5-kamp' : '501'}{selectedMatch.bestOfLegs ? ` · Best av ${selectedMatch.bestOfLegs}` : ''}{selectedMatch.finishMethod ? ` · ${selectedMatch.finishMethod === 'bull-off' ? 'Bullkast' : 'Dobbel ut'}` : ''}</p></div><button className="text-button" type="button" onClick={() => setSelectedMatch(null)}>Lukk</button></header>
+        <header className="history-dialog-heading"><div><p className="eyebrow">ARKIVERT KAMP · BANE {selectedMatch.courtNumber ?? 1}</p><h2 id="history-dialog-title">{selectedMatch.winnerName === 'Uavgjort' ? 'Kampen endte uavgjort.' : `${selectedMatch.winnerName} vant`}</h2><p>{new Intl.DateTimeFormat('nb-NO', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(selectedMatch.playedAt))} · {selectedMatch.gameMode === 'cricket' ? 'Cricket' : selectedMatch.gameMode === '121' ? '121 utgang' : selectedMatch.gameMode === 'stein5kamp' ? 'Steins 5-kamp' : selectedMatch.gameMode === 'steinkjerduell' ? 'Steinkjer-duellen' : '501'}{selectedMatch.bestOfLegs ? ` · Best av ${selectedMatch.bestOfLegs}` : ''}{selectedMatch.finishMethod ? ` · ${selectedMatch.finishMethod === 'bull-off' ? 'Bullkast' : 'Dobbel ut'}` : ''}</p></div><button className="text-button" type="button" onClick={() => setSelectedMatch(null)}>Lukk</button></header>
         {selectedMatch.legStarterName && <p className="history-dialog-starter">Startet på {selectedMatch.legStarterName}</p>}
         <div className="history-player-details">{selectedMatch.players.map((player) => <article className="history-player-detail" key={player.name}>
-          <div className="history-player-heading"><h3>{player.teamId && <span>LAG {player.teamId} · </span>}{player.name}</h3><strong>{selectedMatch.gameMode === 'stein5kamp' ? `${player.score} poeng` : `${player.legsWon ?? 0} ${selectedMatch.gameMode === '121' ? (player.legsWon === 1 ? 'runde' : 'runder') : 'legg'}`}</strong></div>
-          {selectedMatch.gameMode === 'stein5kamp' ? player.stein5kampScores
+          <div className="history-player-heading"><h3>{player.teamId && <span>LAG {player.teamId} · </span>}{player.name}</h3><strong>{selectedMatch.gameMode === 'stein5kamp' ? `${player.score} poeng` : selectedMatch.gameMode === 'steinkjerduell' ? `${player.score} av 9 treff` : `${player.legsWon ?? 0} ${selectedMatch.gameMode === '121' ? (player.legsWon === 1 ? 'runde' : 'runder') : 'legg'}`}</strong></div>
+          {selectedMatch.gameMode === 'steinkjerduell' ? player.duelScore
+            ? <p>Mål: D{player.duelScore.target} · Treff per tur: {player.duelScore.visits.join(' · ')}</p>
+            : <p className="history-no-visits">Detaljene for duellen er ikke tilgjengelige.</p>
+            : selectedMatch.gameMode === 'stein5kamp' ? player.stein5kampScores
             ? <ol className="five-history-scores">{player.stein5kampScores.map((score, index) => <li key={index}><span>{['Superscore', 'Double Machine', 'Litt her og litt der', 'Utgangenes konge', 'Bullworker'][index]}</span><strong>{score} poeng</strong></li>)}</ol>
             : <p className="history-no-visits">Detaljert poengfordeling er ikke tilgjengelig for denne kampen.</p>
             : <><dl className="history-player-stats"><div><dt>SLUTTPOENG</dt><dd>{player.score}</dd></div><div><dt>3-PILSSNITT</dt><dd>{(player.average3 ?? 0).toFixed(1)}</dd></div><div><dt>PILER</dt><dd>{player.dartsThrown ?? 0}</dd></div><div><dt>FØRSTE 9</dt><dd>{(player.first9Average ?? 0).toFixed(1)}</dd></div><div><dt>HØYESTE</dt><dd>{player.highestVisit ?? 0}</dd></div><div><dt>HØYESTE UT</dt><dd>{player.highestCheckout || '—'}</dd></div><div><dt>140+</dt><dd>{player.tons140 ?? 0}</dd></div><div><dt>180</dt><dd>{player.oneEighties ?? 0}</dd></div><div><dt>RASK UTGANG</dt><dd>{player.fastestCheckoutDarts ?? '—'}</dd></div></dl>

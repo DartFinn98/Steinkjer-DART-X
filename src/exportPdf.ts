@@ -1,7 +1,7 @@
 import type { ClubTournament, SavedMatch, TournamentMatch } from './database'
 import { getPoolStandings } from './tournament'
 
-const modeLabels: Record<string, string> = { '501': '501', cricket: 'Cricket', '121': '121 utgang', stein5kamp: 'Steins 5-kamp' }
+const modeLabels: Record<string, string> = { '501': '501', cricket: 'Cricket', '121': '121 utgang', stein5kamp: 'Steins 5-kamp', steinkjerduell: 'Steinkjer-duellen' }
 
 function escapeHtml(value: string | number) {
   return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char)
@@ -56,8 +56,8 @@ export function exportTournamentPdf(tournament: ClubTournament, dateLabel: strin
 export function exportMatchesPdf(matches: SavedMatch[], title = 'Kamparkiv') {
   const dateFormat = new Intl.DateTimeFormat('nb-NO', { dateStyle: 'medium', timeStyle: 'short' })
   const rows = matches.map((match) => {
-    const players = match.players.map((player) => `${escapeHtml(player.name)} (${match.gameMode === 'stein5kamp' ? player.score : player.legsWon})`).join(' – ')
-    const averages = match.gameMode === 'cricket' || match.gameMode === 'stein5kamp'
+    const players = match.players.map((player) => `${escapeHtml(player.name)} (${match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell' ? player.score : player.legsWon})`).join(' – ')
+    const averages = match.gameMode === 'cricket' || match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell'
       ? ''
       : match.players.map((player) => `${escapeHtml(player.name)}: ${player.average3.toFixed(1)}`).join(', ')
     return `<tr><td>${escapeHtml(dateFormat.format(new Date(match.playedAt)))}</td><td>Bane ${match.courtNumber ?? 1}</td><td>${escapeHtml(modeLabels[match.gameMode ?? '501'] ?? '501')}${match.bestOfLegs ? ` · Best av ${match.bestOfLegs}` : ''}</td><td>${players}</td><td>${match.winnerName === 'Uavgjort' ? 'Uavgjort' : escapeHtml(match.winnerName)}</td><td>${averages}</td></tr>`

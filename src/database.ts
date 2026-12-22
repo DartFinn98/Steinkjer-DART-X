@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 import type { PlayerMatchStats, TournamentPlayerMatchStats } from './stats'
 import type { CricketDart, CricketMarks } from './cricket'
+import type { DuelScore } from './duel'
+import type { ColorPair, ScoreboardColors } from './scoreboardColors'
 
 export type SavedPlayer = {
   id: string
@@ -13,11 +15,11 @@ export type SavedMatch = {
   playedAt: string
   winnerName: string
   courtNumber?: 1 | 2 | 3 | 4 | 5
-  gameMode?: '501' | 'cricket' | '121' | 'stein5kamp'
+  gameMode?: '501' | 'cricket' | '121' | 'stein5kamp' | 'steinkjerduell'
   bestOfLegs?: 3 | 5 | 7 | 9
   finishMethod?: 'checkout' | 'bull-off'
   legStarterName?: string
-  players: (PlayerMatchStats & { stein5kampScores?: [number, number, number, number, number] })[]
+  players: (PlayerMatchStats & { stein5kampScores?: [number, number, number, number, number]; duelScore?: DuelScore })[]
 }
 
 type TournamentReportContext = { eventDate: string; matchId: string }
@@ -471,7 +473,7 @@ export async function loadSavedData(): Promise<SavedData> {
     if (playersResult.error) throw playersResult.error
     if (matchesResult.error) throw matchesResult.error
 
-    const data = {
+    const data: SavedData = {
       players: (playersResult.data ?? []).map((player) => ({
         id: player.id,
         name: player.name,
@@ -489,6 +491,15 @@ export async function loadSavedData(): Promise<SavedData> {
         players: match.players as SavedMatch['players'],
       })),
     }
+    const pending = await loadPendingChanges()
+    for (const change of pending) {
+      if (change.kind === 'save-match' && change.match.gameMode === 'steinkjerduell') {
+        data.matches = [change.match, ...data.matches.filter((match) => match.id !== change.match.id)]
+      } else if (change.kind === 'delete-match') {
+        data.matches = data.matches.filter((match) => match.id !== change.matchId || match.gameMode !== 'steinkjerduell')
+      }
+    }
+    data.matches.sort((first, second) => second.playedAt.localeCompare(first.playedAt))
     await cacheSavedData(data)
     return data
   } catch {
@@ -980,6 +991,67 @@ export async function loadLinkedPlayerProfile(userId: string): Promise<{ playerI
     .createSignedUrl(data.avatar_path, 60 * 60)
   if (signedUrlError) throw signedUrlError
   return { playerId: data.player_id, avatarUrl: signedUrl.signedUrl }
+}
+
+function readColorPair(background: unknown, text: unknown): ColorPair | null {
+  if (background === null && text === null) return null
+  if (typeof background !== 'string' || typeof text !== 'string'
+    || !/^#[0-9a-f]{6}$/i.test(background) || !/^#[0-9a-f]{6}$/i.test(text)) {
+    throw new Error('Lagrede fargevalg er ugyldige.')
+  }
+  return { background, text }
+}
+
+export async function loadScoreboardColors(userId: string): Promise<ScoreboardColors> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  const { data, error } = await supabase.from('scoreboard_preferences')
+    .select('player_background, player_text, board_background, board_text')
+    .eq('user_id', userId).maybeSingle()
+  if (error) throw error
+  if (!data) return { player: null, board: null }
+  return {
+    player: readColorPair(data.player_background, data.player_text),
+    board: readColorPair(data.board_background, data.board_text),
+  }
+}
+
+export async function loadScoreboardPlayerColors(): Promise<{ playerId: string; colors: ColorPair }[]> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  const { data, error } = await supabase.rpc('get_scoreboard_player_colors')
+  if (error) throw error
+  if (!Array.isArray(data)) throw new Error('Kunne ikke lese spillernes fargevalg.')
+  return data.map((row: { player_id: string; player_background: string; player_text: string }) => {
+    const colors = readColorPair(row.player_background, row.player_text)
+    if (!colors || typeof row.player_id !== 'string') throw new Error('Ugyldige spillerfarger.')
+    return { playerId: row.player_id, colors }
+  })
+}
+
+export async function loadScoreboardSignupColors(signupIds: string[]): Promise<Record<string, ColorPair | null>> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  const { data, error } = await supabase.rpc('get_scoreboard_signup_colors', { target_signup_ids: signupIds })
+  if (error) throw error
+  if (!Array.isArray(data)) throw new Error('Kunne ikke lese turneringsspillernes fargevalg.')
+  return Object.fromEntries(data.map((row: { signup_id: string; player_background: string | null; player_text: string | null }) => {
+    const colors = readColorPair(row.player_background, row.player_text)
+    if (typeof row.signup_id !== 'string') throw new Error('Ugyldige turneringsfarger.')
+    return [row.signup_id, colors]
+  }))
+}
+
+export async function saveScoreboardColors(userId: string, colors: ScoreboardColors): Promise<void> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  if (!navigator.onLine) throw new Error('Du må være på nett for å lagre fargevalgene.')
+  if (colors.player) readColorPair(colors.player.background, colors.player.text)
+  if (colors.board) readColorPair(colors.board.background, colors.board.text)
+  const { error } = await supabase.from('scoreboard_preferences').upsert({
+    user_id: userId,
+    player_background: colors.player?.background ?? null,
+    player_text: colors.player?.text ?? null,
+    board_background: colors.board?.background ?? null,
+    board_text: colors.board?.text ?? null,
+  }, { onConflict: 'user_id' })
+  if (error) throw error
 }
 
 export async function saveLinkedPlayerId(userId: string, playerId: string): Promise<void> {

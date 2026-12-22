@@ -9,7 +9,7 @@ create table if not exists public.matches (
   played_at timestamptz not null default now(),
   winner_name text not null,
   court_number smallint not null default 1 check (court_number between 1 and 5),
-  game_mode text not null default '501' check (game_mode in ('501', 'cricket', '121', 'stein5kamp')),
+  game_mode text not null default '501' check (game_mode in ('501', 'cricket', '121', 'stein5kamp', 'steinkjerduell')),
   best_of_legs smallint check (best_of_legs in (3, 5, 7, 9)),
   finish_method text check (finish_method in ('checkout', 'bull-off')),
   leg_starter_name text,
@@ -152,6 +152,51 @@ create table if not exists public.member_player_profiles (
 
 alter table public.member_player_profiles add column if not exists avatar_path text;
 
+create table if not exists public.scoreboard_preferences (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  player_background text check (player_background ~ '^#[0-9A-Fa-f]{6}$'),
+  player_text text check (player_text ~ '^#[0-9A-Fa-f]{6}$'),
+  board_background text check (board_background ~ '^#[0-9A-Fa-f]{6}$'),
+  board_text text check (board_text ~ '^#[0-9A-Fa-f]{6}$'),
+  check ((player_background is null) = (player_text is null)),
+  check ((board_background is null) = (board_text is null))
+);
+
+alter table public.scoreboard_preferences enable row level security;
+drop policy if exists "Members can manage their own scoreboard preferences" on public.scoreboard_preferences;
+create policy "Members can manage their own scoreboard preferences"
+  on public.scoreboard_preferences for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.scoreboard_preferences to authenticated;
+
+create or replace function public.get_scoreboard_player_colors()
+returns table (player_id text, player_background text, player_text text)
+language sql stable security definer
+set search_path = ''
+as $$
+  select profiles.player_id, preferences.player_background, preferences.player_text
+  from public.member_player_profiles as profiles
+  join public.scoreboard_preferences as preferences on preferences.user_id = profiles.user_id
+  where preferences.player_background is not null and preferences.player_text is not null;
+$$;
+revoke all on function public.get_scoreboard_player_colors() from public, anon;
+grant execute on function public.get_scoreboard_player_colors() to authenticated;
+
+create or replace function public.get_scoreboard_signup_colors(target_signup_ids text[])
+returns table (signup_id text, player_background text, player_text text)
+language sql stable security definer
+set search_path = ''
+as $$
+  select signups.id, preferences.player_background, preferences.player_text
+  from public.club_signups as signups
+  left join public.member_player_profiles as profiles on profiles.user_id = signups.signed_up_by
+  left join public.scoreboard_preferences as preferences on preferences.user_id = profiles.user_id
+  where signups.id = any(target_signup_ids) and signups.signed_up_by is not null;
+$$;
+revoke all on function public.get_scoreboard_signup_colors(text[]) from public, anon;
+grant execute on function public.get_scoreboard_signup_colors(text[]) to authenticated;
+
 create table if not exists public.club_player_directory (
   user_id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null check (char_length(trim(display_name)) between 1 and 24)
@@ -246,7 +291,7 @@ alter table public.matches add column if not exists leg_starter_name text;
 alter table public.matches add column if not exists court_number smallint not null default 1 check (court_number between 1 and 5);
 alter table public.matches add column if not exists game_mode text not null default '501';
 alter table public.matches drop constraint if exists matches_game_mode_check;
-alter table public.matches add constraint matches_game_mode_check check (game_mode in ('501', 'cricket', '121', 'stein5kamp'));
+alter table public.matches add constraint matches_game_mode_check check (game_mode in ('501', 'cricket', '121', 'stein5kamp', 'steinkjerduell'));
 alter table public.matches drop constraint if exists matches_best_of_legs_check;
 alter table public.matches add constraint matches_best_of_legs_check check (best_of_legs in (3, 5, 7, 9));
 
