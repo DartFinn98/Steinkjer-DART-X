@@ -49,7 +49,7 @@ Hvis begge spillerne har kastet 42 piler i en legg uten å avslutte, velges den 
 
 Kampstillingen lagres automatisk. For å fortsette fra en annen innlogget enhet åpner administrator **Turnering**, velger klubbkvelden og trykker **Fortsett på bane …**.
 
-Når kampen er ferdig, lagres resultatet og statistikken i turneringen. Dersom en ny kamp er tilgjengelig på samme bane, kan du trykke **Klar til neste kamp**. Ellers bruker du **Til turneringen** og velger neste kamp selv.
+Når kampen er ferdig, lagres resultatet og statistikken i turneringen. Dersom en ny kamp er tilgjengelig på samme bane, kan du trykke **Klar til neste kamp**. Administrator kan også velge **Velg en annen kamp** og starte en annen tilgjengelig kamp på samme bane, uavhengig av forslaget. Velg **Se hele turneringen** for å velge en annen bane eller se alle kamper. I kampdagoversikten viser **Vis alle ventende kamper** hele køen. Spillere må fortsatt være klare og ledige, og banen må være ledig.
 
 Kontroller at kampens bane fortsatt er riktig etter flytting og poengføring. En tidligere test viste en uventet baneendring som ikke er sikkert forklart, selv om en senere test av flytting og lagring fungerte.
 

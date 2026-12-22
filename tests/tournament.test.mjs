@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
+import { drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
 
 const participant = (signupId, poolNumber, availability = 'ready') => ({
   signupId, playerName: signupId, poolNumber, availability, seed: null, advances: false,
@@ -40,6 +40,28 @@ test('neste kamp tilbys ikke på opptatt eller uavklart bane, eller når en spil
   assert.equal(getNextTournamentMatchForCourt(t, 1, 1), null)
   t.matches[0] = { ...t.matches[0], playerOneSignupId: 'a', inProgress: { courtNumber: 2 } }
   assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'shared')
+})
+
+test('administrator kan velge en annen klar kamp på ledig bane, også fra en annen pulje', () => {
+  const t = tournament()
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1).map((item) => item.id), ['other', 'shared', 'preferred'])
+  t.matches[1].inProgress = { courtNumber: 2, refereeSignupId: 'a' }
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1).map((item) => item.id), ['other'])
+  t.participants[3].availability = 'pause'
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1), [])
+  t.matches[1].inProgress = { courtNumber: 1 }
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1), [])
+  t.matches[1].inProgress = {}
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1), [])
+})
+
+test('manuelt kampvalg viser bare uferdige kamper i gjeldende fase', () => {
+  const t = tournament()
+  t.cupRound = 1
+  t.matches.push({ ...match('cup', null, 'a', 'b'), phase: 'cup', roundNumber: 1 })
+  t.matches.push({ ...match('finished', null, 'd', 'e'), phase: 'cup', roundNumber: 1, winnerSignupId: 'd' })
+  t.matches.push({ ...match('later', null, 'f', 'g'), phase: 'cup', roundNumber: 2 })
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1).map((item) => item.id), ['cup'])
 })
 
 test('puljedommer foreslås også til siste kamp og må være tilgjengelig', () => {

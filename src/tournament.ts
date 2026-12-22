@@ -378,9 +378,9 @@ export function getBusyTournamentSignupIds(tournament: ClubTournament): Set<stri
   return busy
 }
 
-export function getNextTournamentMatchForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5, preferredPool: number | null): TournamentMatch | null {
+export function getAvailableTournamentMatchesForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5): TournamentMatch[] {
   const activeMatches = tournament.matches.filter((match) => match.inProgress)
-  if (activeMatches.some((match) => !match.inProgress?.courtNumber || match.inProgress.courtNumber === court)) return null
+  if (activeMatches.some((match) => !match.inProgress?.courtNumber || match.inProgress.courtNumber === court)) return []
   const busy = getBusyTournamentSignupIds(tournament)
   const available = new Set(tournament.participants
     .filter((participant) => (participant.availability ?? 'ready') === 'ready')
@@ -388,10 +388,14 @@ export function getNextTournamentMatchForCourt(tournament: ClubTournament, court
   return tournament.matches
     .filter((match) => match.winnerSignupId === null && !match.inProgress && match.playerTwoSignupId !== null
       && (tournament.cupRound > 0 ? match.phase === 'cup' && match.roundNumber === tournament.cupRound : match.phase === 'pool')
-      && (getTournamentMatchCourtNumber(tournament, match) === court
-        || (match.phase === 'pool' && preferredPool !== null && match.poolNumber === preferredPool))
       && !busy.has(match.playerOneSignupId) && !busy.has(match.playerTwoSignupId)
       && available.has(match.playerOneSignupId) && available.has(match.playerTwoSignupId))
+}
+
+export function getNextTournamentMatchForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5, preferredPool: number | null): TournamentMatch | null {
+  return getAvailableTournamentMatchesForCourt(tournament, court)
+    .filter((match) => getTournamentMatchCourtNumber(tournament, match) === court
+      || (match.phase === 'pool' && preferredPool !== null && match.poolNumber === preferredPool))
     .sort((first, second) => Number(second.poolNumber === preferredPool) - Number(first.poolNumber === preferredPool)
       || (first.poolNumber ?? 0) - (second.poolNumber ?? 0) || first.bracketPosition - second.bracketPosition)[0] ?? null
 }

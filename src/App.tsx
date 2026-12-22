@@ -16,7 +16,7 @@ import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
 import { applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
-import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
+import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
 
 type DartInputs = [string, string, string]
 type ScoredDart = { points: number; isDouble: boolean; target: number | null; marks: number }
@@ -159,6 +159,7 @@ function TournamentBoard({
 }: TournamentBoardProps) {
   const [timeNow, setTimeNow] = useState(Date.now())
   const [selectedMatchCourts, setSelectedMatchCourts] = useState<Record<string, CourtNumber>>({})
+  const [showAllQueuedMatches, setShowAllQueuedMatches] = useState(false)
   useEffect(() => {
     const intervalId = window.setInterval(() => setTimeNow(Date.now()), 60_000)
     return () => window.clearInterval(intervalId)
@@ -254,7 +255,6 @@ function TournamentBoard({
         || (first.poolNumber ?? 0) - (second.poolNumber ?? 0)
         || first.bracketPosition - second.bracketPosition
     })
-    .slice(0, 5)
   const recommendedMatch = queuedMatches.find((match) => {
     const first = participantById.get(match.playerOneSignupId)
     const second = participantById.get(match.playerTwoSignupId!)
@@ -412,7 +412,7 @@ function TournamentBoard({
           </div>}
           <h4>Neste kamper · velg selv</h4>
           {queuedMatches.length > 0
-            ? <ol>{queuedMatches.map((match) => {
+            ? <ol>{(showAllQueuedMatches ? queuedMatches : queuedMatches.slice(0, 5)).map((match) => {
               const matchCourt = selectedMatchCourts[match.id] ?? getAvailableTournamentMatchCourt(tournament, match)
               const matchCourtAvailable = matchCourt !== null && !assignedBoards.has(matchCourt) && unassignedActiveMatches.length === 0
               const playersBusy = busySignupIds.has(match.playerOneSignupId) || busySignupIds.has(match.playerTwoSignupId!)
@@ -439,6 +439,7 @@ function TournamentBoard({
             </li>
             })}</ol>
             : <p>{tournamentFinished ? 'Turneringen er ferdig.' : 'Ingen flere kamper venter i denne runden.'}</p>}
+          {queuedMatches.length > 5 && <button className="text-button" type="button" aria-expanded={showAllQueuedMatches} onClick={() => setShowAllQueuedMatches((show) => !show)}>{showAllQueuedMatches ? 'Vis færre kamper' : `Vis alle ${queuedMatches.length} ventende kamper`}</button>}
           {queuedMatches.length > 0 && !recommendedMatch && <p>Ingen kamp kan starte akkurat nå. Sjekk spillerstatus eller vent til en aktuell bane blir ledig.</p>}
         </div>
       </section>
@@ -1034,6 +1035,8 @@ function App() {
   const [activeTournamentMatch, setActiveTournamentMatch] = useState<ActiveTournamentMatch | null>(null)
   const [savedTournamentResultDate, setSavedTournamentResultDate] = useState<string | null>(null)
   const [savedTournamentPool, setSavedTournamentPool] = useState<number | null>(null)
+  const [choosingNextTournamentMatch, setChoosingNextTournamentMatch] = useState(false)
+  const [selectedNextTournamentMatchId, setSelectedNextTournamentMatchId] = useState('')
   const [tournamentMatchMessage, setTournamentMatchMessage] = useState('')
   const [linkedPlayerId, setLinkedPlayerId] = useState<string | null>(null)
   const [profilePlayerId, setProfilePlayerId] = useState('')
@@ -1066,6 +1069,8 @@ function App() {
     ? clubTournaments.find((tournament) => tournament.eventDate === savedTournamentResultDate) ?? null
     : null
   const savedTournamentNextMatch = savedTournament ? getNextTournamentMatchForCourt(savedTournament, courtNumber, savedTournamentPool) : null
+  const availableNextTournamentMatches = savedTournament ? getAvailableTournamentMatchesForCourt(savedTournament, courtNumber) : []
+  const selectedNextTournamentMatch = availableNextTournamentMatches.find((match) => match.id === selectedNextTournamentMatchId)
   const nextMatchName = (signupId: string | null | undefined) => signupId
     ? savedTournament?.participants.find((participant) => participant.signupId === signupId)?.playerName ?? 'Ukjent spiller'
     : ''
@@ -2618,6 +2623,8 @@ function App() {
       setActiveTournamentMatch(null)
       setSavedTournamentResultDate(activeMatch.eventDate)
       setSavedTournamentPool(match.poolNumber)
+      setChoosingNextTournamentMatch(false)
+      setSelectedNextTournamentMatchId('')
       setTournamentMatchMessage('Turneringsresultatet er registrert automatisk.')
     } catch (error) {
       const details = tournamentErrorMessage(error, 'Ukjent lagringsfeil.')
@@ -2695,6 +2702,12 @@ function App() {
     }
     match = latestMatch
     if (match.inProgress) {
+      if (tournamentOverride) {
+        const errorMessage = 'Kampen er allerede startet. Velg en annen kamp i turneringsoversikten.'
+        showTournamentError(errorMessage)
+        setTournamentMatchMessage(errorMessage)
+        return
+      }
       restoreTournamentMatch(match)
       return
     }
@@ -2828,8 +2841,8 @@ function App() {
   }
 
   function chooseAnotherTournamentMatch() {
-    if (savedTournament) setTournamentDate(savedTournament.eventDate)
-    setAppSection('tournament')
+    setChoosingNextTournamentMatch((choosing) => !choosing)
+    setSelectedNextTournamentMatchId('')
   }
 
   function retryTournamentMatchSave() {
@@ -3504,8 +3517,19 @@ function App() {
                   <small>Kaster først mot bull: {nextMatchName(savedTournamentNextMatch.playerOneSignupId)}</small>
                   <small>{nextMatchRefereeId ? `Dommer: ${nextMatchName(nextMatchRefereeId)}` : 'Dommer ikke tildelt'}</small>
                 </div>}
+                {matchWinnerId && savedTournamentResultDate && isClubAdmin && <>
+                  <button className="text-button" type="button" aria-expanded={choosingNextTournamentMatch} onClick={chooseAnotherTournamentMatch}>{choosingNextTournamentMatch ? 'Skjul kampvalg' : 'Velg en annen kamp'}</button>
+                  {choosingNextTournamentMatch && <div className="next-match-choice">
+                    <label htmlFor="next-tournament-match">Velg kamp på bane {courtNumber}</label>
+                    <select id="next-tournament-match" value={selectedNextTournamentMatch?.id ?? ''} disabled={tournamentBusy || availableNextTournamentMatches.length === 0} onChange={(event) => setSelectedNextTournamentMatchId(event.target.value)}>
+                      <option value="">{availableNextTournamentMatches.length ? 'Velg en tilgjengelig kamp' : 'Ingen tilgjengelige kamper på denne banen'}</option>
+                      {availableNextTournamentMatches.map((match) => <option key={match.id} value={match.id}>{match.phase === 'pool' ? `Pulje ${match.poolNumber} · ` : 'Cup · '}{nextMatchName(match.playerOneSignupId)} – {nextMatchName(match.playerTwoSignupId)}</option>)}
+                    </select>
+                    <button className="primary-button" type="button" disabled={tournamentBusy || !selectedNextTournamentMatch} onClick={() => { if (savedTournament && selectedNextTournamentMatch) void startTournamentMatch(selectedNextTournamentMatch, savedTournament, courtNumber) }}>Start valgt kamp</button>
+                    <button className="text-button" type="button" disabled={tournamentBusy} onClick={() => { if (savedTournament) setTournamentDate(savedTournament.eventDate); setAppSection('tournament') }}>Se hele turneringen</button>
+                  </div>}
+                </>}
               </div>
-              {matchWinnerId && savedTournamentResultDate && <button className="primary-button tournament-select-match-button" type="button" onClick={chooseAnotherTournamentMatch}>Velg en annen kamp</button>}
               <button className="primary-button" type="button" disabled={Boolean(activeTournamentMatch && matchWinnerId) || Boolean(savedTournamentResultDate && tournamentBusy)} onClick={matchWinnerId ? savedTournamentResultDate ? goToNextTournamentMatch : newGame : startNextLeg}>
                 {matchWinnerId ? activeTournamentMatch ? 'Lagre resultatet først' : savedTournamentResultDate ? savedTournamentNextMatch ? 'Klar til neste kamp' : 'Til turneringen' : 'Ny kamp' : `Neste ${roundWordLower}`} <span aria-hidden="true">↗</span>
               </button>
