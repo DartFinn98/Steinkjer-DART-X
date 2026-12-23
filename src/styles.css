@@ -1321,6 +1321,29 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .online-keypad button { min-height: 48px; border: 1px solid #b5b9ae; border-radius: 5px; background: #f4f1e9; color: #19231e; font-size: 22px; font-weight: 700; cursor: pointer; }
 .online-waiting { padding: 16px; border: 1px solid var(--line); }
+.online-camera { display: grid; gap: 12px; margin-top: 16px; padding: 16px; border: 1px solid var(--line); background: #1a1a17; color: #fffefa; }
+.online-page.is-custom .online-camera { background: var(--online-board-background); color: var(--online-board-text); border-color: var(--online-board-text); }
+.online-camera-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 12px; }
+.online-camera-heading h2, .online-camera p { margin: 0; }
+.online-camera-heading p { margin-top: 6px; }
+.online-camera-heading button, .online-microphone-button { min-height: 44px; padding: 8px 14px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.online-microphone-button { justify-self: start; }
+.online-camera-selection { display: grid; gap: 6px; }
+.online-camera-selection label { display: grid; gap: 6px; max-width: 420px; }
+.online-camera-selection select { width: 100%; min-height: 44px; padding: 8px; }
+.online-camera-adjustments summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.online-camera-adjustments p { margin-bottom: 10px; }
+.online-camera-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.online-camera-sliders label { display: grid; gap: 4px; }
+.online-camera-sliders input { width: 100%; min-height: 44px; margin: 0; }
+.online-camera-adjustments button { min-height: 44px; margin-top: 8px; padding: 8px 14px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.online-camera-videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.online-camera-videos.is-single { grid-template-columns: minmax(0, 1fr); }
+.online-camera-videos > [hidden] { display: none; }
+.online-camera-videos h3 { margin: 0 0 6px; font-size: 14px; }
+.online-camera-frame { overflow: hidden; aspect-ratio: 16 / 9; background: #000; }
+.online-camera-videos video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
+.online-camera-videos p { margin-top: 6px; }
 .online-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .online-actions button, .online-panel > button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 .online-error { margin: 0; color: #ffb5a2; }

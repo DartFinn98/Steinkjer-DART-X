@@ -4,6 +4,7 @@ import { parseVisitTotal, previewVisit } from './scoreEntry'
 import type { ColorPair } from './scoreboardColors'
 import { summarizePlayer } from './stats'
 import { supabase } from './supabase'
+import { OnlineCamera } from './OnlineCamera'
 
 type OnlinePlayer = { user_id: string; display_name: string }
 type TournamentSignup = { signup_id: string; event_date: string; player_name: string; confirmed: boolean }
@@ -328,6 +329,14 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
                 </form>
                   : <p className="online-waiting" role="status">Venter på {game.current_player === game.player_one ? game.player_one_name : game.player_two_name}.</p>}
             </div>
+            {['active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <OnlineCamera
+              key={game.id}
+              matchId={game.id}
+              userId={userId}
+              opponentId={game.player_one === userId ? game.player_two : game.player_one}
+              initiator={game.player_one === userId}
+              activeCamera={game.status === 'active' ? game.current_player === userId ? 'mine' : 'opponent' : 'both'}
+            />}
             {game.previous_state && lastVisit?.player === userId && !game.player_one_bull_vote && !game.player_two_bull_vote && <button type="button" disabled={busy} onClick={() => void act('online_501_undo', { match_id: game.id, expected_revision: game.revision })}>Angre min siste tur</button>}
           </>}
       {['pending', 'active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <button type="button" disabled={busy} onClick={() => {

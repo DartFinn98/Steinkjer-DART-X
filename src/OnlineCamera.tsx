@@ -1,0 +1,434 @@
+import { useEffect, useRef, useState } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import { supabase } from './supabase'
+
+type Signal = {
+  userId: string
+  sessionId: string
+  target?: string
+  type: 'ready' | 'offer' | 'answer' | 'candidate' | 'bye'
+  description?: RTCSessionDescriptionInit
+  candidate?: RTCIceCandidateInit
+}
+
+const channelCleanups = new Map<string, Promise<boolean>>()
+
+function isSignal(value: unknown): value is Signal {
+  if (!value || typeof value !== 'object') return false
+  const signal = value as Partial<Signal>
+  return typeof signal.userId === 'string' && typeof signal.sessionId === 'string'
+    && ['ready', 'offer', 'answer', 'candidate', 'bye'].includes(signal.type ?? '')
+    && (signal.target === undefined || typeof signal.target === 'string')
+}
+
+export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCamera }: {
+  matchId: string
+  userId: string
+  opponentId: string
+  initiator: boolean
+  activeCamera: 'mine' | 'opponent' | 'both'
+}) {
+  const [enabled, setEnabled] = useState(false)
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null)
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
+  const [microphoneOn, setMicrophoneOn] = useState(false)
+  const [microphoneBusy, setMicrophoneBusy] = useState(false)
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  const [cameraId, setCameraId] = useState('')
+  const [activeCameraId, setActiveCameraId] = useState('')
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [brightness, setBrightness] = useState(100)
+  const [contrast, setContrast] = useState(100)
+  const [zoom, setZoom] = useState(100)
+  const localVideo = useRef<HTMLVideoElement>(null)
+  const remoteVideo = useRef<HTMLVideoElement>(null)
+  const remoteAudio = useRef<HTMLAudioElement>(null)
+  const microphone = useRef<MediaStream | null>(null)
+  const audioSender = useRef<RTCRtpSender | null>(null)
+  const generation = useRef(0)
+
+  useEffect(() => {
+    if (localVideo.current) localVideo.current.srcObject = localStream
+    if (remoteVideo.current) remoteVideo.current.srcObject = remoteStream
+    if (remoteAudio.current) {
+      remoteAudio.current.srcObject = remoteStream
+      if (remoteStream) void remoteAudio.current.play().then(() => setAudioBlocked(false)).catch(() => setAudioBlocked(true))
+    }
+  }, [enabled, localStream, remoteStream])
+
+  useEffect(() => {
+    if (!enabled) return
+    generation.current += 1
+    let closed = false
+    let stream: MediaStream | null = null
+    let peer: RTCPeerConnection | null = null
+    let remoteSession = ''
+    let queuedCandidates: RTCIceCandidateInit[] = []
+    let handling = Promise.resolve()
+    let channel: RealtimeChannel | null = null
+    const sessionId = crypto.randomUUID()
+    const client = supabase
+    if (!client) {
+      setError('Nettkamp er ikke konfigurert.')
+      setEnabled(false)
+      return
+    }
+    const activeClient: NonNullable<typeof supabase> = client
+
+    async function updateCameras() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        if (!closed) setCameras(devices.filter((device) => device.kind === 'videoinput'))
+      } catch (reason) {
+        console.error('Kunne ikke hente kameraer:', reason)
+        if (!closed) {
+          setCameras([])
+          setError('Kunne ikke hente listen over kameraer. Kontroller nettlesertillatelsene.')
+        }
+      }
+    }
+
+    function handleDeviceChange() {
+      void updateCameras()
+    }
+
+    function fail(reason: unknown) {
+      if (closed) return
+      console.error('Kameraforbindelsen feilet:', reason)
+      setError('Kameraforbindelsen feilet. Kontroller tilgang til kamera og internett, eller last siden på nytt.')
+      setLocalStream(null)
+      setRemoteStream(null)
+      setMicrophoneOn(false)
+      setMicrophoneBusy(false)
+      setAudioBlocked(false)
+      setEnabled(false)
+    }
+
+    async function send(signal: Omit<Signal, 'userId' | 'sessionId'>) {
+      if (!channel) throw new Error('Kamerakanalen er ikke tilkoblet.')
+      const result = await channel.send({ type: 'broadcast', event: 'camera', payload: { ...signal, userId, sessionId } })
+      if (result !== 'ok') throw new Error(`Kamerasignal kunne ikke sendes: ${result}`)
+    }
+
+    function resetPeer() {
+      if (peer) {
+        peer.onicecandidate = null
+        peer.ontrack = null
+        peer.onconnectionstatechange = null
+        peer.close()
+      }
+      peer = null
+      audioSender.current = null
+      remoteSession = ''
+      queuedCandidates = []
+      if (!closed) setRemoteStream(null)
+    }
+
+    function attachAudioSender(sender: RTCRtpSender, localMedia: MediaStream) {
+      sender.setStreams(localMedia)
+      audioSender.current = sender
+      const audioTrack = microphone.current?.getAudioTracks()[0]
+      if (audioTrack) void sender.replaceTrack(audioTrack).catch(fail)
+    }
+
+    function createPeer(iceServers: RTCIceServer[]) {
+      const connection = new RTCPeerConnection({ iceServers })
+      if (!stream) throw new Error('Kameraet er ikke klart.')
+      const localMedia = stream
+      localMedia.getTracks().forEach((track) => connection.addTrack(track, localMedia))
+      if (initiator) attachAudioSender(connection.addTransceiver('audio', { direction: 'sendrecv', streams: [localMedia] }).sender, localMedia)
+      connection.onicecandidate = (event) => {
+        if (event.candidate && remoteSession && !closed) {
+          void send({ type: 'candidate', target: remoteSession, candidate: event.candidate.toJSON() }).catch(fail)
+        }
+      }
+      connection.ontrack = (event) => {
+        if (!closed && event.streams[0]) setRemoteStream(event.streams[0])
+      }
+      connection.onconnectionstatechange = () => {
+        if (closed) return
+        if (connection.connectionState === 'connected') setStatus('Kameraene er koblet sammen.')
+        if (connection.connectionState === 'disconnected') setStatus('Forbindelsen er avbrutt. Prøver å koble til igjen …')
+        if (connection.connectionState === 'failed') fail(new Error('WebRTC-forbindelsen feilet.'))
+      }
+      peer = connection
+      return connection
+    }
+
+    async function addQueuedCandidates(connection: RTCPeerConnection) {
+      for (const candidate of queuedCandidates) await connection.addIceCandidate(candidate)
+      queuedCandidates = []
+    }
+
+    async function receive(value: unknown, iceServers: RTCIceServer[]) {
+      if (closed || !isSignal(value) || value.userId !== opponentId || value.sessionId === sessionId) return
+      if (value.target && value.target !== sessionId) return
+      if (remoteSession && value.sessionId !== remoteSession) return
+      if (value.type === 'bye') {
+        resetPeer()
+        setStatus('Motstanderen har slått av kameraet.')
+        return
+      }
+      remoteSession = value.sessionId
+      if (value.type === 'ready') {
+        if (initiator && !peer) {
+          const connection = createPeer(iceServers)
+          await connection.setLocalDescription(await connection.createOffer())
+          if (!closed && connection.localDescription) {
+            await send({ type: 'offer', target: remoteSession, description: connection.localDescription.toJSON() })
+          }
+        } else if (!initiator && !peer) {
+          await send({ type: 'ready', target: remoteSession })
+        }
+      } else if (value.type === 'offer' && !initiator && value.description?.type === 'offer') {
+        const connection = peer ?? createPeer(iceServers)
+        await connection.setRemoteDescription(value.description)
+        const audio = connection.getTransceivers().find((transceiver) => transceiver.receiver.track.kind === 'audio')
+        if (!audio || !stream) throw new Error('Mikrofonkanalen mangler.')
+        audio.direction = 'sendrecv'
+        attachAudioSender(audio.sender, stream)
+        await addQueuedCandidates(connection)
+        await connection.setLocalDescription(await connection.createAnswer())
+        if (!closed && connection.localDescription) {
+          await send({ type: 'answer', target: remoteSession, description: connection.localDescription.toJSON() })
+        }
+      } else if (value.type === 'answer' && initiator && peer && value.description?.type === 'answer') {
+        await peer.setRemoteDescription(value.description)
+        await addQueuedCandidates(peer)
+      } else if (value.type === 'candidate' && typeof value.candidate?.candidate === 'string') {
+        if (peer?.remoteDescription) await peer.addIceCandidate(value.candidate)
+        else queuedCandidates.push(value.candidate)
+      }
+    }
+
+    async function start() {
+      setError('')
+      setStatus('Klargjør kamera …')
+      const { data, error: iceError } = await activeClient.functions.invoke<{ iceServers: RTCIceServer[] }>('online-camera-ice', { body: { matchId } })
+      if (iceError || !Array.isArray(data?.iceServers) || data.iceServers.length === 0) {
+        console.error('Kameratjenesten er ikke tilgjengelig:', iceError ?? 'Ugyldig svar')
+        if (!closed) {
+          setError('Kameratjenesten er ikke tilgjengelig. Prøv igjen senere.')
+          setEnabled(false)
+        }
+        return
+      }
+      if (closed) return
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Nettleseren støtter ikke kamera.')
+      const video: MediaTrackConstraints = cameraId
+        ? { deviceId: { exact: cameraId } }
+        : { facingMode: { ideal: 'environment' } }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video, audio: false })
+      } catch (reason) {
+        console.error('Kunne ikke åpne kameraet:', reason)
+        if (!closed) {
+          setCameraId('')
+          setError('Kunne ikke åpne kameraet. Kontroller tilgang og prøv igjen.')
+          setEnabled(false)
+        }
+        return
+      }
+      if (closed) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream.getVideoTracks().forEach((track) => {
+        track.onended = () => fail(new Error('Kameraet ble avsluttet.'))
+      })
+      setActiveCameraId(stream.getVideoTracks()[0]?.getSettings().deviceId ?? '')
+      setLocalStream(stream)
+      navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange)
+      void updateCameras()
+      await activeClient.realtime.setAuth()
+      if (await channelCleanups.get(matchId) === false) throw new Error('Kamerakanalen ble ikke lukket. Last siden på nytt.')
+      if (closed) return
+      channel = activeClient.channel(`online-camera:${matchId}`, {
+        config: { private: true, broadcast: { ack: true, self: false } },
+      })
+      channel.on('broadcast', { event: 'camera' }, ({ payload }) => {
+        handling = handling.then(() => receive(payload, data.iceServers)).catch(fail)
+      }).subscribe((channelStatus, reason) => {
+        if (closed) return
+        if (channelStatus === 'SUBSCRIBED') {
+          setStatus('Venter på at motstanderen slår på kameraet …')
+          void send({ type: 'ready' }).catch(fail)
+        } else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT') {
+          fail(reason ?? new Error('Kunne ikke koble til nettkampen.'))
+        }
+      })
+    }
+
+    void start().catch(fail)
+    return () => {
+      closed = true
+      generation.current += 1
+      navigator.mediaDevices?.removeEventListener('devicechange', handleDeviceChange)
+      const target = remoteSession
+      resetPeer()
+      stream?.getTracks().forEach((track) => track.stop())
+      microphone.current?.getTracks().forEach((track) => track.stop())
+      microphone.current = null
+      const oldChannel = channel
+      if (oldChannel) {
+        const cleanup = (async () => {
+          if (target) {
+            try {
+              await send({ type: 'bye', target })
+            } catch (reason) {
+              console.error('Kunne ikke varsle om avsluttet kamera:', reason)
+            }
+          }
+          const result = await activeClient.removeChannel(oldChannel)
+          if (result !== 'ok') console.error('Kunne ikke lukke kamerakanalen:', result)
+          return result === 'ok'
+        })().catch((reason) => {
+          console.error('Kunne ikke lukke kamerakanalen:', reason)
+          return false
+        })
+        channelCleanups.set(matchId, cleanup)
+        void cleanup.then((success) => {
+          if (success && channelCleanups.get(matchId) === cleanup) channelCleanups.delete(matchId)
+        })
+      }
+    }
+  }, [cameraId, enabled, initiator, matchId, opponentId, userId])
+
+  function stop() {
+    generation.current += 1
+    localStream?.getTracks().forEach((track) => track.stop())
+    microphone.current?.getTracks().forEach((track) => track.stop())
+    microphone.current = null
+    setEnabled(false)
+    setLocalStream(null)
+    setRemoteStream(null)
+    setMicrophoneOn(false)
+    setMicrophoneBusy(false)
+    setAudioBlocked(false)
+    setActiveCameraId('')
+    setCameras([])
+    setStatus('')
+  }
+
+  function changeCamera(nextCameraId: string) {
+    if (nextCameraId === cameraId) return
+    generation.current += 1
+    microphone.current?.getTracks().forEach((track) => track.stop())
+    microphone.current = null
+    setLocalStream(null)
+    setRemoteStream(null)
+    setMicrophoneOn(false)
+    setMicrophoneBusy(false)
+    setAudioBlocked(false)
+    setCameraId(nextCameraId)
+  }
+
+  async function toggleMicrophone() {
+    if (microphoneBusy) return
+    const currentGeneration = generation.current
+    setMicrophoneBusy(true)
+    setError('')
+    try {
+      if (microphone.current) {
+        const media = microphone.current
+        microphone.current = null
+        media.getTracks().forEach((track) => track.stop())
+        if (generation.current === currentGeneration) setMicrophoneOn(false)
+        await audioSender.current?.replaceTrack(null)
+      } else {
+        const media = await navigator.mediaDevices.getUserMedia({ video: false, audio: true })
+        if (generation.current !== currentGeneration) {
+          media.getTracks().forEach((track) => track.stop())
+          return
+        }
+        microphone.current = media
+        try {
+          let sender = audioSender.current
+          while (sender) {
+            await sender.replaceTrack(media.getAudioTracks()[0] ?? null)
+            if (sender === audioSender.current || generation.current !== currentGeneration) break
+            sender = audioSender.current
+          }
+        } catch (reason) {
+          if (microphone.current === media) microphone.current = null
+          media.getTracks().forEach((track) => track.stop())
+          throw reason
+        }
+        if (generation.current !== currentGeneration) {
+          media.getTracks().forEach((track) => track.stop())
+          return
+        }
+        media.getAudioTracks().forEach((track) => {
+          track.onended = () => {
+            if (generation.current === currentGeneration) {
+              microphone.current = null
+              setMicrophoneOn(false)
+              setError('Mikrofonen ble avsluttet. Slå den på igjen hvis du vil snakke.')
+            }
+          }
+        })
+        setMicrophoneOn(true)
+      }
+    } catch (reason) {
+      console.error('Kunne ikke endre mikrofon:', reason)
+      if (generation.current === currentGeneration) setError('Kunne ikke bruke mikrofonen. Kontroller tilgang og prøv igjen.')
+    } finally {
+      if (generation.current === currentGeneration) setMicrophoneBusy(false)
+    }
+  }
+
+  function enableAudio() {
+    if (!remoteAudio.current) return
+    void remoteAudio.current.play().then(() => setAudioBlocked(false)).catch(() => {
+      setError('Kunne ikke spille av lyd. Kontroller lydinnstillingene og prøv igjen.')
+    })
+  }
+
+  const videoStyle = {
+    filter: `brightness(${brightness}%) contrast(${contrast}%)`,
+    transform: `scale(${zoom / 100})`,
+  }
+
+  return <section className="online-camera" aria-label="Kamera i nettkamp">
+    <div className="online-camera-heading"><div><h2>Kamera og mikrofon</h2><p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p></div>
+      {enabled ? <button type="button" onClick={stop}>Slå av kamera</button> : <button type="button" onClick={() => setEnabled(true)}>Slå på kamera</button>}
+    </div>
+    {error && <p className="online-error" role="alert">{error}</p>}
+    {enabled && <><p role="status">{status}</p><button className="online-microphone-button" type="button" disabled={!localStream || microphoneBusy} aria-pressed={microphoneOn} onClick={() => void toggleMicrophone()}>{microphoneBusy ? 'Klargjør mikrofon …' : microphoneOn ? 'Slå av mikrofon' : 'Slå på mikrofon'}</button>
+    {cameras.length > 0 && <div className="online-camera-selection">
+      <label>Velg kamera
+        <select value={cameraId} disabled={!localStream} onChange={(event) => changeCamera(event.target.value)}>
+          <option value="">Automatisk (foretrekker bakkamera)</option>
+          {cameraId && !cameras.some((camera) => camera.deviceId === cameraId) && <option value={cameraId}>Valgt kamera</option>}
+          {cameras.map((camera, index) => <option key={camera.deviceId} value={camera.deviceId}>{camera.label || `Kamera ${index + 1}`}</option>)}
+        </select>
+      </label>
+      {activeCameraId && <p>Aktivt kamera: {cameras.find((camera) => camera.deviceId === activeCameraId)?.label || 'Kamera'}</p>}
+      <p>Ved kamerabytte kobles videoen til på nytt, og mikrofonen slås av.</p>
+    </div>}
+    {audioBlocked && <button className="online-microphone-button" type="button" onClick={enableAudio}>Aktiver lyd fra motstander</button>}
+    <audio ref={remoteAudio} autoPlay aria-label="Lyd fra motstander" />
+    <details className="online-camera-adjustments">
+      <summary>Juster bildet</summary>
+      <p>Justeringene gjelder bare det du ser på denne enheten.</p>
+      <div className="online-camera-sliders">
+        <label>Lysstyrke: {brightness} %
+          <input type="range" min="50" max="150" step="5" value={brightness} onChange={(event) => setBrightness(Number(event.target.value))} />
+        </label>
+        <label>Kontrast: {contrast} %
+          <input type="range" min="50" max="200" step="5" value={contrast} onChange={(event) => setContrast(Number(event.target.value))} />
+        </label>
+        <label>Zoom: {zoom} %
+          <input type="range" min="100" max="300" step="10" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
+        </label>
+      </div>
+      <button type="button" onClick={() => { setBrightness(100); setContrast(100); setZoom(100) }}>Tilbakestill bildet</button>
+    </details>
+    <div className={`online-camera-videos${activeCamera !== 'both' ? ' is-single' : ''}`}>
+      <div hidden={activeCamera === 'opponent'}><h3>Ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} /></div></div>
+      <div hidden={activeCamera === 'mine'}><h3>Motstanderens kamera{activeCamera === 'opponent' ? ' · motstanderens tur' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} /></div>{!remoteStream && <p>Venter på video …</p>}</div>
+    </div></>}
+  </section>
+}

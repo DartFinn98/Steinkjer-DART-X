@@ -16,6 +16,20 @@ Pågående nettkamper vises med spillernavn og stilling under **Live**, også fo
 
 Ved bust beholdes stillingen fra før turen. Du kan angre din siste tur før motstanderen har ført eller bekreftet sluttresultatet. Etter 42 piler hver uten utgang kaster dere mot bull og velger begge spilleren som kom nærmest. Hvis dere velger forskjellig, må valget rettes før dere kan fortsette.
 
+## Kamera og mikrofon
+
+1. Åpne den pågående nettkampen og trykk **Slå på kamera**. Gi nettleseren tilgang til kameraet. Begge må slå på sitt eget kamera.
+2. Trykk **Slå på mikrofon** og gi tilgang hvis dere også vil snakke. Mikrofonen er av til du selv slår den på. Hvis du ikke hører motstanderen, trykk **Aktiver lyd fra motstander** dersom knappen vises, og kontroller lydstyrken.
+3. Bruk knappene for å slå av mikrofonen eller kameraet. Når kameraet slås av, eller du forlater kampen, stoppes også mikrofonen.
+
+Når kameraet er slått på, kan du velge et annet tilkoblet kamera under **Velg kamera**. Videoen kobles til på nytt, og mikrofonen slås av ved byttet. Slå på mikrofonen igjen hvis du vil fortsette å snakke.
+
+Visningen bytter automatisk til kameraet til spilleren som har tur. Pek kameraet mot dartskiven. Den andre spilleren ser den nye visningen når stillingen er oppdatert.
+
+Under **Juster bildet** kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
+
+Video og lyd er bare for kampens to deltakere og vises ikke i Live-oversikten. Bruk en oppdatert nettleser og en HTTPS-forbindelse. Dersom dere ikke får forbindelse, kontroller kamera- og mikrofontillatelser og internettforbindelsen.
+
 ## Turneringskamp
 
 1. Begge må melde på seg selv til samme klubbkveld under **Påmelding**. En administrator trekker turneringen og markerer spillerne som klare.
@@ -33,3 +47,5 @@ En pågående nettkamp kan ikke fortsettes på den vanlige turneringstavlen. Beg
 - **Kampen må stoppes:** En av deltakerne kan velge **Avbryt nettkampen**. En avbrutt turneringskamp åpnes for ny start uten resultat.
 
 For å aktivere nettkamper under Live må `supabase/online_501_live.sql` installeres etter `supabase/online_501.sql`.
+
+Kamera krever også `supabase/online_501_camera.sql`, Edge Function `online-camera-ice` og en Cloudflare TURN-nøkkel lagret som Supabase-hemmelighetene `TURN_KEY_ID` og `TURN_KEY_API_TOKEN`. Bruk private Realtime-kanaler. TURN-forbruk over leverandørens gratisgrense kan medføre kostnader; gratisgrensen er ikke en automatisk kostnadsgrense.

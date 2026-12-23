@@ -1,2 +1,5 @@
 [functions.send-match-report]
 verify_jwt = true
+
+[functions.online-camera-ice]
+verify_jwt = true
