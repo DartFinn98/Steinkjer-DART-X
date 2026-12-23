@@ -29,6 +29,10 @@ npm run dev -- --host 0.0.0.0
 
 Åpne adressen Vite viser. For mobil må telefon og datamaskin være på samme Wi-Fi; åpne datamaskinens lokale IPv4-adresse med porten Vite viser.
 
+### X-Scoore-prototype
+
+Åpne **X-Scoore** i hovedmenyen, eller start utviklingsserveren og åpne `/x-scoore.html` på den lokale Vite-adressen. Under **Ekte kameraer** kan du gi tilgang og bruke ett kamera; kamera 1 er klart fra start, og velges automatisk hvis bare ett kamera finnes. Du kan legge til opptil fire ulike kameraer totalt. Velg og start hvert kamera separat; bildene vises bare på enheten, og kameraene stoppes når du forlater modusen. For hvert kamera kan du justere lysstyrke, kontrast og zoom i forhåndsvisningen. Du kan også markere skivens midtpunkt og ytterkanter på et stillbilde som forberedelse til senere kalibrering. Stillbildet er uten justeringer, og markeringene forsvinner når kameraet stoppes. Treffene nedenfor er fortsatt simulerte og kan korrigeres før en simulert tur bekreftes. Prototypen gjør ikke bildegjenkjenning, sender ikke poeng til nettkamp og lagrer ingen kampdata.
+
 Nett-501 krever `supabase/online_501.sql` installert etter det vanlige skjemaet. `tests/online_501.sql` og `tests/online_501_tournament.sql` er databasetester som bare skal kjøres mot et isolert testprosjekt.
 
 ## Produksjonsbygg

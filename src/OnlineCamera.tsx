@@ -41,6 +41,8 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
   const [cameraId, setCameraId] = useState('')
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [microphoneId, setMicrophoneId] = useState('')
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
   const [brightness, setBrightness] = useState(100)
   const [contrast, setContrast] = useState(100)
   const [zoom, setZoom] = useState(100)
@@ -87,6 +89,33 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
   }, [enabled])
 
   useEffect(() => {
+    if (!enabled || !localStream) return
+    let closed = false
+    async function updateDevices() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        if (!closed) {
+          setCameras(devices.filter((device) => device.kind === 'videoinput'))
+          setMicrophones(devices.filter((device) => device.kind === 'audioinput' && device.deviceId))
+        }
+      } catch (reason) {
+        console.error('Kunne ikke hente kameraer og mikrofoner:', reason)
+        if (!closed) {
+          setCameras([])
+          setMicrophones([])
+          setError('Kunne ikke hente listen over kameraer og mikrofoner. Kontroller nettlesertillatelsene.')
+        }
+      }
+    }
+    void updateDevices()
+    navigator.mediaDevices.addEventListener('devicechange', updateDevices)
+    return () => {
+      closed = true
+      navigator.mediaDevices.removeEventListener('devicechange', updateDevices)
+    }
+  }, [enabled, localStream, microphoneOn])
+
+  useEffect(() => {
     if (!enabled) return
     generation.current += 1
     let closed = false
@@ -104,23 +133,6 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       return
     }
     const activeClient: NonNullable<typeof supabase> = client
-
-    async function updateCameras() {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices()
-        if (!closed) setCameras(devices.filter((device) => device.kind === 'videoinput'))
-      } catch (reason) {
-        console.error('Kunne ikke hente kameraer:', reason)
-        if (!closed) {
-          setCameras([])
-          setError('Kunne ikke hente listen over kameraer. Kontroller nettlesertillatelsene.')
-        }
-      }
-    }
-
-    function handleDeviceChange() {
-      void updateCameras()
-    }
 
     function fail(reason: unknown) {
       if (closed) return
@@ -269,8 +281,6 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       })
       setActiveCameraId(stream.getVideoTracks()[0]?.getSettings().deviceId ?? '')
       setLocalStream(stream)
-      navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange)
-      void updateCameras()
       await activeClient.realtime.setAuth()
       if (await channelCleanups.get(matchId) === false) throw new Error('Kamerakanalen ble ikke lukket. Last siden på nytt.')
       if (closed) return
@@ -294,7 +304,6 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     return () => {
       closed = true
       generation.current += 1
-      navigator.mediaDevices?.removeEventListener('devicechange', handleDeviceChange)
       const target = remoteSession
       resetPeer()
       stream?.getTracks().forEach((track) => track.stop())
@@ -338,6 +347,7 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     setAudioBlocked(false)
     setActiveCameraId('')
     setCameras([])
+    setMicrophones([])
     setStatus('')
   }
 
@@ -354,58 +364,75 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     setCameraId(nextCameraId)
   }
 
-  async function toggleMicrophone() {
+  async function startMicrophone(nextMicrophoneId: string) {
     if (microphoneBusy) return
     const currentGeneration = generation.current
+    const previous = microphone.current
+    let media: MediaStream | null = null
     setMicrophoneBusy(true)
     setError('')
     try {
-      if (microphone.current) {
-        const media = microphone.current
-        microphone.current = null
-        media.getTracks().forEach((track) => track.stop())
-        if (generation.current === currentGeneration) setMicrophoneOn(false)
-        await audioSender.current?.replaceTrack(null)
-      } else {
-        const media = await navigator.mediaDevices.getUserMedia({ video: false, audio: true })
-        if (generation.current !== currentGeneration) {
-          media.getTracks().forEach((track) => track.stop())
-          return
-        }
-        microphone.current = media
-        try {
-          let sender = audioSender.current
-          while (sender) {
-            await sender.replaceTrack(media.getAudioTracks()[0] ?? null)
-            if (sender === audioSender.current || generation.current !== currentGeneration) break
-            sender = audioSender.current
-          }
-        } catch (reason) {
-          if (microphone.current === media) microphone.current = null
-          media.getTracks().forEach((track) => track.stop())
-          throw reason
-        }
-        if (generation.current !== currentGeneration) {
-          media.getTracks().forEach((track) => track.stop())
-          return
-        }
-        media.getAudioTracks().forEach((track) => {
-          track.onended = () => {
-            if (generation.current === currentGeneration) {
-              microphone.current = null
-              setMicrophoneOn(false)
-              setError('Mikrofonen ble avsluttet. Slå den på igjen hvis du vil snakke.')
-            }
-          }
-        })
-        setMicrophoneOn(true)
+      const audio: boolean | MediaTrackConstraints = nextMicrophoneId ? { deviceId: { exact: nextMicrophoneId } } : true
+      media = await navigator.mediaDevices.getUserMedia({ video: false, audio })
+      if (generation.current !== currentGeneration) return
+      const track = media.getAudioTracks()[0]
+      if (!track) throw new Error('Mikrofonen ga ikke et lydspor.')
+      let sender = audioSender.current
+      while (sender) {
+        await sender.replaceTrack(track)
+        if (sender === audioSender.current || generation.current !== currentGeneration) break
+        sender = audioSender.current
       }
+      if (generation.current !== currentGeneration) return
+      const activeMedia = media
+      track.onended = () => {
+        if (generation.current === currentGeneration && microphone.current === activeMedia) {
+          microphone.current = null
+          setMicrophoneOn(false)
+          setError('Mikrofonen ble avsluttet. Slå den på igjen hvis du vil snakke.')
+        }
+      }
+      microphone.current = media
+      media = null
+      previous?.getTracks().forEach((oldTrack) => oldTrack.stop())
+      setMicrophoneId(nextMicrophoneId)
+      setMicrophoneOn(true)
     } catch (reason) {
       console.error('Kunne ikke endre mikrofon:', reason)
       if (generation.current === currentGeneration) setError('Kunne ikke bruke mikrofonen. Kontroller tilgang og prøv igjen.')
     } finally {
+      media?.getTracks().forEach((track) => track.stop())
       if (generation.current === currentGeneration) setMicrophoneBusy(false)
     }
+  }
+
+  async function toggleMicrophone() {
+    if (microphoneBusy) return
+    if (!microphone.current) {
+      await startMicrophone(microphoneId)
+      return
+    }
+    const currentGeneration = generation.current
+    setMicrophoneBusy(true)
+    setError('')
+    const media = microphone.current
+    microphone.current = null
+    media.getTracks().forEach((track) => track.stop())
+    setMicrophoneOn(false)
+    try {
+      await audioSender.current?.replaceTrack(null)
+    } catch (reason) {
+      console.error('Kunne ikke slå av mikrofonen:', reason)
+      if (generation.current === currentGeneration) setError('Kunne ikke oppdatere mikrofonforbindelsen. Prøv igjen.')
+    } finally {
+      if (generation.current === currentGeneration) setMicrophoneBusy(false)
+    }
+  }
+
+  function changeMicrophone(nextMicrophoneId: string) {
+    if (nextMicrophoneId === microphoneId) return
+    if (microphone.current) void startMicrophone(nextMicrophoneId)
+    else setMicrophoneId(nextMicrophoneId)
   }
 
   function enableAudio() {
@@ -455,6 +482,16 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       {activeCameraId && <p>Aktivt kamera: {cameras.find((camera) => camera.deviceId === activeCameraId)?.label || 'Kamera'}</p>}
       <p>Ved kamerabytte kobles videoen til på nytt, og mikrofonen slås av.</p>
     </div>}
+    <div className="online-camera-selection">
+      <label>Velg mikrofon
+        <select value={microphoneId} disabled={!localStream || microphoneBusy} onChange={(event) => changeMicrophone(event.target.value)}>
+          <option value="">Standardmikrofon</option>
+          {microphoneId && !microphones.some((device) => device.deviceId === microphoneId) && <option value={microphoneId}>Valgt mikrofon (ikke tilgjengelig)</option>}
+          {microphones.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Mikrofon ${index + 1}`}</option>)}
+        </select>
+      </label>
+      {!microphoneOn && <p>Slå på mikrofonen og gi tilgang for å se tilgjengelige mikrofoner.</p>}
+    </div>
     <details className="online-camera-adjustments">
       <summary>Juster bildet</summary>
       <p>Justeringene gjelder bare det du ser på denne enheten.</p>

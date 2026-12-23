@@ -18,6 +18,7 @@ import { SteinkjerDuel } from './SteinkjerDuel'
 import type { DuelScore } from './duel'
 import { GameSelection } from './GameSelection'
 import { Online501 } from './Online501'
+import XScoore from './x-scoore/App'
 import type { GameMode } from './GameSelection'
 import { contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePlayerColors, uniquePlayerColors } from './scoreboardColors'
 import type { ColorPair, ScoreboardColors } from './scoreboardColors'
@@ -38,7 +39,7 @@ type Player = TournamentGamePlayer
 type Snapshot = TournamentGameHistory
 type EntryMode = 'darts' | 'total'
 type GamePhase = 'setup' | 'bull-off' | 'leg-bull-off' | 'playing'
-type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'ranking' | 'live' | 'online'
+type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'ranking' | 'live' | 'online' | 'x-scoore'
 type CoinSide = 'kron' | 'mynt'
 type CourtNumber = 1 | 2 | 3 | 4 | 5
 type Visit = TournamentGamePlayer['visits'][number]
@@ -3216,6 +3217,7 @@ function App() {
           <div className="topbar-nav-group" aria-label="Klubb">
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}>Live</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'players' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'players' ? 'scoreboard' : 'players')}>Spillere</button>
+            <button className="topbar-nav-link" type="button" aria-current={appSection === 'x-scoore' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'x-scoore' ? 'scoreboard' : 'x-scoore')}>X-Scoore</button>
             {session && <button
               className="topbar-nav-link"
               type="button"
@@ -3245,7 +3247,9 @@ function App() {
       </header>
       {databaseMessage && <div className="database-message" role="status"><span>{databaseMessage}</span><button type="button" aria-label="Skjul varsel" onClick={() => setDatabaseMessage('')}>Lukk</button></div>}
 
-      {appSection === 'online' && session ? (
+      {appSection === 'x-scoore' ? (
+        <XScoore />
+      ) : appSection === 'online' && session ? (
         <Online501 userId={session.user.id} boardColors={scoreboardColors.board} />
       ) : appSection === 'live' ? (
         <LiveBoards canDelete={isClubAdmin} />

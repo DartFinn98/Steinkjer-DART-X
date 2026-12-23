@@ -1,0 +1,59 @@
+.x-scoore { max-width: 1440px; margin: auto; padding: 24px; color: #f7f3e7; background: #080808; font-family: Arial, sans-serif; color-scheme: dark; }
+.x-scoore, .x-scoore * { box-sizing: border-box; }
+.x-scoore button, .x-scoore select { font: inherit; }
+.x-scoore button { min-height: 44px; cursor: pointer; }
+.x-scoore button:disabled { cursor: not-allowed; opacity: .48; }
+.x-scoore button:focus-visible, .x-scoore select:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.x-scoore .header, .x-scoore .section-heading, .x-scoore .score-line, .x-scoore .camera-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.x-scoore .header h1 { margin: 3px 0; color: #ffda68; font-size: clamp(32px, 5vw, 56px); }
+.x-scoore .header p, .x-scoore .camera-panel p { margin: 6px 0; color: #ddd4bb; }
+.x-scoore .eyebrow { color: #e8c85b !important; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.x-scoore .badge, .x-scoore .camera-title span { padding: 6px 8px; border: 1px solid #a48b43; color: #ffdf73; font-size: 11px; font-weight: 800; }
+.x-scoore .notice { margin: 20px 0; padding: 14px; border-left: 4px solid #e8c85b; background: #27220f; line-height: 1.5; }
+.x-scoore .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
+.x-scoore .camera-panel, .x-scoore .review-panel { min-width: 0; padding: 18px; border: 1px solid #b69a40; background: #111; }
+.x-scoore .camera-setup { margin-bottom: 16px; }
+.x-scoore h2 { margin: 4px 0 12px; font-size: 20px; }
+.x-scoore .section-heading > span { color: #c9c1aa; font-size: 12px; }
+.x-scoore .cameras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.x-scoore .camera-card, .x-scoore .camera-slot { min-width: 0; padding: 6px; border: 1px solid #8e793b; background: #050505; }
+.x-scoore .camera-title { font-size: 11px; }
+.x-scoore .camera-title span { padding: 3px; font-size: 9px; }
+.x-scoore .camera-card svg { display: block; width: 100%; margin-top: 6px; }
+.x-scoore .camera-panel > p { line-height: 1.45; }
+.x-scoore .camera-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.x-scoore .camera-actions button, .x-scoore .hit button, .x-scoore .reset { padding: 8px 12px; border: 1px solid #a48b43; background: #191919; color: #fff; }
+.x-scoore .camera-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; }
+.x-scoore .camera-slot label { display: grid; gap: 6px; font-weight: 700; }
+.x-scoore .camera-slot select, .x-scoore .hit select { width: 100%; min-height: 44px; padding: 6px; border: 1px solid #a48b43; background: #181818; color: #fff; }
+.x-scoore .camera-frame, .x-scoore .camera-placeholder { width: 100%; aspect-ratio: 4 / 3; margin-top: 8px; overflow: hidden; background: #222; }
+.x-scoore .camera-frame video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.x-scoore .camera-placeholder { display: grid; place-items: center; padding: 8px; color: #ddd4bb; text-align: center; }
+.x-scoore .camera-adjustments, .x-scoore .calibration { margin-top: 8px; }
+.x-scoore .camera-adjustments summary, .x-scoore .calibration summary { min-height: 44px; display: flex; align-items: center; color: #ffdf73; font-weight: 700; cursor: pointer; }
+.x-scoore .camera-adjustments button, .x-scoore .calibration button { padding: 8px; border: 1px solid #a48b43; background: #191919; color: #fff; }
+.x-scoore .camera-sliders { display: grid; gap: 8px; margin: 10px 0; }
+.x-scoore .camera-sliders input { width: 100%; }
+.x-scoore .calibration > label { margin-top: 10px; }
+.x-scoore .calibration-image { position: relative; margin-top: 8px; }
+.x-scoore .calibration-image img { display: block; width: 100%; cursor: crosshair; }
+.x-scoore .calibration-image svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.x-scoore .camera-error { color: #ffb5a2 !important; }
+.x-scoore .primary { margin-top: 12px; padding: 10px 16px; border: 1px solid #ffdf73; background: #e8c85b; color: #111; font-weight: 800; }
+.x-scoore .score-line { border-bottom: 1px solid #665a32; }
+.x-scoore .score-line strong { color: #fff; font-size: 64px; line-height: 1.1; }
+.x-scoore .visits { min-height: 65px; padding: 10px 0; }
+.x-scoore .visits > p { color: #ccc2a9; }
+.x-scoore .hit { display: flex; align-items: end; gap: 8px; margin: 10px 0; }
+.x-scoore .hit label { display: grid; flex: 1; min-width: 0; gap: 5px; font-weight: 700; }
+.x-scoore .result { min-height: 48px; padding: 12px; background: #262113; line-height: 1.4; }
+.x-scoore .confirm { width: 100%; }
+.x-scoore .last-visit { color: #ffdf73; }
+.x-scoore .reset { margin-top: 12px; width: 100%; }
+@media (max-width: 800px) {
+  .x-scoore { padding: 12px; }
+  .x-scoore .layout { grid-template-columns: minmax(0, 1fr); }
+  .x-scoore .camera-panel, .x-scoore .review-panel { padding: 12px; }
+  .x-scoore .camera-title { display: grid; gap: 3px; }
+  .x-scoore .camera-title span { width: fit-content; }
+}

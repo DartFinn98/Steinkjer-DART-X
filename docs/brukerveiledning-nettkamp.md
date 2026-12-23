@@ -30,6 +30,8 @@ Etter kampen vises blant annet snitt, beste tur og utganger per utgangsmulighet.
 
 Når kameraet er slått på, kan du velge et annet tilkoblet kamera under **Velg kamera**. Videoen kobles til på nytt, og mikrofonen slås av ved byttet. Slå på mikrofonen igjen hvis du vil fortsette å snakke.
 
+Under **Kamera- og lydinnstillinger** kan du velge mikrofon. Slå på mikrofonen og gi tilgang for å se tilgjengelige enheter. Du kan bytte mikrofon mens den er på; ved feil beholdes den forrige mikrofonen.
+
 Begge kamerabildene vises samtidig, med markering rundt kameraet til spilleren som har tur. Pek kameraet mot dartskiven.
 
 Kamerabildene følger med mens du blar i kampen: på bred skjerm vises en liten kameravisning når bildene på tavlen ikke er synlige. Mikrofonknappen ligger ved kameraet, sammen med status for kameraforbindelsen. Under **Kamera- og lydinnstillinger** finner du kameravalg og **Juster bildet**. Der kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
