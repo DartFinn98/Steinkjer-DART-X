@@ -21,12 +21,14 @@ function isSignal(value: unknown): value is Signal {
     && (signal.target === undefined || typeof signal.target === 'string')
 }
 
-export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCamera }: {
+export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCamera, playerOneName, playerTwoName }: {
   matchId: string
   userId: string
   opponentId: string
   initiator: boolean
   activeCamera: 'mine' | 'opponent' | 'both'
+  playerOneName: string
+  playerTwoName: string
 }) {
   const [enabled, setEnabled] = useState(false)
   const [status, setStatus] = useState('')
@@ -42,8 +44,11 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
   const [brightness, setBrightness] = useState(100)
   const [contrast, setContrast] = useState(100)
   const [zoom, setZoom] = useState(100)
+  const [miniVisible, setMiniVisible] = useState(false)
   const localVideo = useRef<HTMLVideoElement>(null)
   const remoteVideo = useRef<HTMLVideoElement>(null)
+  const miniLocalVideo = useRef<HTMLVideoElement>(null)
+  const miniRemoteVideo = useRef<HTMLVideoElement>(null)
   const remoteAudio = useRef<HTMLAudioElement>(null)
   const microphone = useRef<MediaStream | null>(null)
   const audioSender = useRef<RTCRtpSender | null>(null)
@@ -52,11 +57,34 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
   useEffect(() => {
     if (localVideo.current) localVideo.current.srcObject = localStream
     if (remoteVideo.current) remoteVideo.current.srcObject = remoteStream
+    if (miniLocalVideo.current) miniLocalVideo.current.srcObject = localStream
+    if (miniRemoteVideo.current) miniRemoteVideo.current.srcObject = remoteStream
     if (remoteAudio.current) {
       remoteAudio.current.srcObject = remoteStream
       if (remoteStream) void remoteAudio.current.play().then(() => setAudioBlocked(false)).catch(() => setAudioBlocked(true))
     }
-  }, [enabled, localStream, remoteStream])
+  }, [enabled, localStream, remoteStream, miniVisible])
+
+  useEffect(() => {
+    const video = localVideo.current
+    if (!enabled || !video || !window.IntersectionObserver) {
+      setMiniVisible(false)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => setMiniVisible(entry.intersectionRatio < 0.5), { threshold: 0.5 })
+    const wideScreen = window.matchMedia('(min-width: 1100px)')
+    const update = () => {
+      observer.disconnect()
+      if (wideScreen.matches) observer.observe(video)
+      else setMiniVisible(false)
+    }
+    update()
+    wideScreen.addEventListener('change', update)
+    return () => {
+      observer.disconnect()
+      wideScreen.removeEventListener('change', update)
+    }
+  }, [enabled])
 
   useEffect(() => {
     if (!enabled) return
@@ -150,7 +178,8 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       connection.onconnectionstatechange = () => {
         if (closed) return
         if (connection.connectionState === 'connected') setStatus('Kameraene er koblet sammen.')
-        if (connection.connectionState === 'disconnected') setStatus('Forbindelsen er avbrutt. Prøver å koble til igjen …')
+        if (connection.connectionState === 'connecting') setStatus('Kobler sammen kameraene …')
+        if (connection.connectionState === 'disconnected') setStatus('Forbindelsen er avbrutt. Venter på at den kommer tilbake …')
         if (connection.connectionState === 'failed') fail(new Error('WebRTC-forbindelsen feilet.'))
       }
       peer = connection
@@ -255,7 +284,7 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
         if (channelStatus === 'SUBSCRIBED') {
           setStatus('Venter på at motstanderen slår på kameraet …')
           void send({ type: 'ready' }).catch(fail)
-        } else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT') {
+        } else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') {
           fail(reason ?? new Error('Kunne ikke koble til nettkampen.'))
         }
       })
@@ -393,22 +422,28 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
 
   return <section className={`online-camera${enabled ? ' is-enabled' : ''}`} aria-label="Kamera i nettkamp">
     <div className="online-camera-heading"><div><h2>Kamera og mikrofon</h2>{!enabled && <p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p>}</div>
-      {enabled ? <button type="button" onClick={stop}>Slå av kamera</button> : <button type="button" onClick={() => setEnabled(true)}>Slå på kamera</button>}
+      <div className="online-camera-controls">
+        {enabled && <button className="online-microphone-button" type="button" disabled={!localStream || microphoneBusy} aria-pressed={microphoneOn} onClick={() => void toggleMicrophone()}>{microphoneBusy ? 'Klargjør mikrofon …' : microphoneOn ? 'Slå av mikrofon' : 'Slå på mikrofon'}</button>}
+        {enabled ? <button type="button" onClick={stop}>Slå av kamera</button> : <button type="button" onClick={() => setEnabled(true)}>Slå på kamera</button>}
+      </div>
     </div>
     {error && <p className="online-error" role="alert">{error}</p>}
-    {enabled && <>
-    <div className={`online-camera-videos${activeCamera !== 'both' ? ' is-single' : ''}`}>
-      <div hidden={activeCamera === 'opponent'}><h3>Ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} /></div></div>
-      <div hidden={activeCamera === 'mine'}><h3>Motstanderens kamera{activeCamera === 'opponent' ? ' · motstanderens tur' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} /></div>{!remoteStream && <p>Venter på video …</p>}</div>
+    <div className={`online-camera-videos${initiator ? '' : ' is-reversed'}`}>
+      <div className={`online-camera-feed${activeCamera === 'mine' ? ' is-turn' : ''}`}><h3>{initiator ? playerOneName : playerTwoName} · ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} />{!enabled && <p className="online-camera-placeholder">Ditt kamera er av</p>}</div></div>
+      <div className={`online-camera-feed${activeCamera === 'opponent' ? ' is-turn' : ''}`}><h3>{initiator ? playerTwoName : playerOneName}{activeCamera === 'opponent' ? ' · kaster' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} />{!remoteStream && <p className="online-camera-placeholder">{enabled ? 'Venter på video …' : 'Slå på kamera for å koble til'}</p>}</div></div>
     </div>
-    <p className="online-camera-status" role="status">{status}</p>
+    <p className="online-camera-status" role="status">{enabled ? `Kameraforbindelse: ${status || 'Klargjør kamera …'}` : 'Kamera er av.'}</p>
+    {enabled && <>
+    {miniVisible && <div className={`online-camera-mini${initiator ? '' : ' is-reversed'}`} aria-hidden="true">
+      <div><span>{initiator ? playerOneName : playerTwoName}</span><video ref={miniLocalVideo} autoPlay muted playsInline style={videoStyle} /></div>
+      <div><span>{initiator ? playerTwoName : playerOneName}</span><video ref={miniRemoteVideo} autoPlay muted playsInline style={videoStyle} /></div>
+    </div>}
     {audioBlocked && <button className="online-microphone-button" type="button" onClick={enableAudio}>Aktiver lyd fra motstander</button>}
     <audio ref={remoteAudio} autoPlay aria-label="Lyd fra motstander" />
     <details className="online-camera-settings">
     <summary>Kamera- og lydinnstillinger</summary>
     <div className="online-camera-settings-content">
     <p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p>
-    <button className="online-microphone-button" type="button" disabled={!localStream || microphoneBusy} aria-pressed={microphoneOn} onClick={() => void toggleMicrophone()}>{microphoneBusy ? 'Klargjør mikrofon …' : microphoneOn ? 'Slå av mikrofon' : 'Slå på mikrofon'}</button>
     {cameras.length > 0 && <div className="online-camera-selection">
       <label>Velg kamera
         <select value={cameraId} disabled={!localStream} onChange={(event) => changeCamera(event.target.value)}>

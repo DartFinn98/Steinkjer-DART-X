@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
-import { parseVisitTotal, previewVisit } from './scoreEntry'
+import { needsCheckoutDeclaration, parseVisitTotal, previewVisit } from './scoreEntry'
 import type { ColorPair } from './scoreboardColors'
 import { summarizePlayer } from './stats'
+import { checkoutOpportunities, isNewOwnTurn } from './onlineMatchStats'
 import { supabase } from './supabase'
 import { OnlineCamera } from './OnlineCamera'
 
@@ -68,11 +69,18 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const [error, setError] = useState('')
   const [refreshError, setRefreshError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine)
+  const [lastSynced, setLastSynced] = useState<Date | null>(null)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [soundBusy, setSoundBusy] = useState(false)
+  const [soundError, setSoundError] = useState('')
   const [pendingVisit, setPendingVisit] = useState<PendingVisit | null>(null)
   const pendingVisitRef = useRef<PendingVisit | null>(null)
   const requestSequence = useRef(0)
   const mounted = useRef(false)
   const busyRef = useRef(false)
+  const turnAudio = useRef<AudioContext | null>(null)
+  const previousTurn = useRef<{ matchId: string; ownTurn: boolean } | null>(null)
 
   const refresh = useCallback(async () => {
     if (!supabase) throw new Error('Supabase er ikke konfigurert.')
@@ -105,6 +113,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
       })
     })
     setRefreshError('')
+    setLastSynced(new Date())
   }, [])
 
   useEffect(() => {
@@ -125,8 +134,23 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     }
     void update()
     const timer = window.setInterval(() => { void update() }, 5000)
-    return () => { active = false; mounted.current = false; window.clearInterval(timer) }
+    const handleOnline = () => { setIsOnline(true); void update() }
+    const handleOffline = () => setIsOnline(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      active = false
+      mounted.current = false
+      window.clearInterval(timer)
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
   }, [refresh])
+
+  useEffect(() => () => {
+    const audio = turnAudio.current
+    if (audio && audio.state !== 'closed') void audio.close().catch((reason: unknown) => console.error('Kunne ikke avslutte turlyden:', reason))
+  }, [])
 
   useEffect(() => {
     const pending = pendingVisitRef.current
@@ -146,6 +170,52 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const maxDarts = Math.min(3, 42 - (ownDarts ?? 0))
   const selectedDarts = Math.min(darts, maxDarts)
   const lastVisit = game?.visits.at(-1)
+
+  useEffect(() => {
+    if (!game) {
+      previousTurn.current = null
+      return
+    }
+    const current = { matchId: game.id, ownTurn: game.status === 'active' && game.current_player === userId }
+    if (soundEnabled && isNewOwnTurn(previousTurn.current, current)) {
+      const audio = turnAudio.current
+      try {
+        if (!audio || audio.state !== 'running') throw new Error('Lydavspilling er satt på pause.')
+        const oscillator = audio.createOscillator()
+        const volume = audio.createGain()
+        oscillator.frequency.value = 660
+        volume.gain.setValueAtTime(0.08, audio.currentTime)
+        volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25)
+        oscillator.connect(volume)
+        volume.connect(audio.destination)
+        oscillator.start()
+        oscillator.stop(audio.currentTime + 0.25)
+      } catch (reason) {
+        console.error('Kunne ikke spille turvarsel:', reason)
+        setSoundEnabled(false)
+        setSoundError('Turlyden kunne ikke spilles. Slå den på igjen for å prøve på nytt.')
+      }
+    }
+    previousTurn.current = current
+  }, [game?.id, game?.status, game?.current_player, soundEnabled, userId])
+
+  async function enableTurnSound() {
+    setSoundBusy(true)
+    setSoundError('')
+    try {
+      if (!window.AudioContext) throw new Error('Nettleseren støtter ikke turlyd.')
+      const audio = turnAudio.current ?? new AudioContext()
+      turnAudio.current = audio
+      await audio.resume()
+      if (audio.state !== 'running') throw new Error('Lydavspilling kunne ikke startes.')
+      if (mounted.current) setSoundEnabled(true)
+    } catch (reason) {
+      console.error('Kunne ikke aktivere turlyd:', reason)
+      if (mounted.current) setSoundError('Kunne ikke aktivere turlyd. Kontroller lydinnstillingene og prøv igjen.')
+    } finally {
+      if (mounted.current) setSoundBusy(false)
+    }
+  }
 
   async function act(name: string, args: Record<string, unknown>, after?: () => void, onRejected?: () => void) {
     if (busyRef.current) return
@@ -199,6 +269,15 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     pendingVisitRef.current = pending
     setPendingVisit(pending)
     void act('online_501_throw', pending, clearVisit, clearPendingVisit)
+  }
+
+  function submitStageVisit(event: FormEvent<HTMLFormElement>) {
+    if (needsCheckoutDeclaration(total, ownScore, doubleOut, bust)) {
+      event.preventDefault()
+      setError('Åpne valgene under tavlen og merk av for dobbel utgang eller bust før du fører turen.')
+      return
+    }
+    submitVisit(event)
   }
 
   function clearPendingVisit() {
@@ -277,25 +356,37 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     </>}
     {game && <>
     <div className="online-match-heading">
-      <div><p className="eyebrow">NETTKAMP / {game.tournament_event_date ? 'TURNERING' : 'TRENING'} / BEST AV {game.best_of_legs}</p><h1>501<span className="title-period">.</span></h1></div>
+      <div className="online-match-brand"><img src="/logo.png" alt="" /><div><p className="eyebrow">STEINKJER DART-X / {game.tournament_event_date ? 'TURNERING' : 'TRENING'}</p><h1>NETTKAMP 501</h1><p>BEST AV {game.best_of_legs}</p></div></div>
       <div className="tournament-legs-score" aria-label={`Legg ${game.player_one_legs} mot ${game.player_two_legs}`}><span>LEGG</span><strong>{game.player_one_legs} <i>–</i> {game.player_two_legs}</strong></div>
       <button type="button" className="online-back-button" disabled={busy || pendingVisit !== null} onClick={() => { setSelectedId(''); clearVisit(); setError('') }}>← Tilbake til nettkamper</button>
     </div>
     {error && <p className="online-error" role="alert">{error}</p>}
     {refreshError && <p className="online-error" role="alert">{refreshError}</p>}
+    <div className="online-match-status">
+      <p role="status">{!isOnline ? 'Ingen nettforbindelse. Stillingen oppdateres når nettet er tilbake.' : refreshError ? 'Kampen kunne ikke oppdateres. Prøver igjen automatisk.' : lastSynced ? 'Kampoppdatering er aktiv.' : 'Kobler til kampen …'}</p>
+      {lastSynced && <time dateTime={lastSynced.toISOString()}>Sist oppdatert kl. {lastSynced.toLocaleTimeString('nb-NO')}.</time>}
+      {game.status === 'active' && <><p role="status">{game.current_player === userId ? 'Det er din tur.' : 'Det er motstanderens tur.'}</p>
+        <button type="button" disabled={soundBusy} aria-pressed={soundEnabled} onClick={() => soundEnabled ? setSoundEnabled(false) : void enableTurnSound()}>{soundBusy ? 'Aktiverer turlyd …' : soundEnabled ? 'Slå av turlyd' : 'Slå på turlyd'}</button></>}
+      {soundError && <p role="alert">{soundError}</p>}
+    </div>
     <section className="online-panel online-match-panel" aria-label="Valgt nettkamp">
       {pendingVisit && <div role="status"><p>Turen kan allerede være lagret. Vent på oppdatering eller send den samme turen på nytt.</p><button type="button" disabled={busy} onClick={() => void act('online_501_throw', pendingVisit, clearVisit, clearPendingVisit)}>Send samme tur på nytt</button></div>}
       {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date ? 'turneringskamp' : 'treningskamp'}. Når kampen starter, vises navn og stilling offentlig under Live.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
         : game.status === 'declined' || game.status === 'cancelled' ? <p>{game.status === 'declined' ? 'Invitasjonen ble avslått.' : 'Kampen ble avbrutt.'}</p>
-          : <>{['active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <OnlineCamera
+          : <><div className="online-scoreboard tournament-scoreboard">
+            <div className="online-stage">
+            {['active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <OnlineCamera
               key={game.id}
               matchId={game.id}
               userId={userId}
               opponentId={game.player_one === userId ? game.player_two : game.player_one}
               initiator={game.player_one === userId}
               activeCamera={game.status === 'active' ? game.current_player === userId ? 'mine' : 'opponent' : 'both'}
+              playerOneName={game.player_one_name}
+              playerTwoName={game.player_two_name}
             />}
-            <div className="online-scoreboard tournament-scoreboard">{([1, 2] as const).map((number) => {
+            {game.status === 'finished' && <div className="online-stage-no-camera" aria-hidden="true"><span>Kamera er av</span><span>Kamera er av</span><span>Kamera er av</span><span>Kamera er av</span></div>}
+            {([1, 2] as const).map((number) => {
             const id = number === 1 ? game.player_one : game.player_two
             const name = number === 1 ? game.player_one_name : game.player_two_name
             const score = number === 1 ? game.player_one_score : game.player_two_score
@@ -309,9 +400,10 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
             const playerLastVisit = visits.filter((visit) => visit.legNumber === legNumber).at(-1)
             const legsToWin = Math.floor(game.best_of_legs / 2) + 1
             const active = game.status === 'active' && game.current_player === id
-            return <article className={`player-card online-score-card${active ? ' is-active' : ''}${colors ? ' has-custom-colors' : ''}`} key={id} style={playerStyle}>
+            return <article className={`player-card online-score-card online-player-${number}${active ? ' is-active' : ''}${colors ? ' has-custom-colors' : ''}`} key={id} style={playerStyle}>
               <div className="player-card-top"><div className="player-name-wrap"><span className="player-number">{String(number).padStart(2, '0')}</span><h2>{name}{id === userId ? ' · deg' : ''}</h2></div>{active && <span className="turn-tag">{id === userId ? 'DIN TUR' : 'KASTER'}</span>}</div>
               <div className="score-display" aria-label={`${score} poeng`}>{score}</div>
+              <div className="online-stage-highlights"><span>SNITT: {stats.average3.toFixed(1)}</span><span>180: {stats.oneEighties}</span><span>HØYESTE: {stats.highestVisit}</span></div>
               <div className="legs-progress" aria-label={`${legs} av ${legsToWin} legg`}><div>{Array.from({ length: legsToWin }, (_, index) => <span key={index} className={index < legs ? 'leg-pip earned' : 'leg-pip'} />)}</div><span>{legs} / {legsToWin} LEGG</span></div>
               <div className="player-stats">
                 <div><strong>{stats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div>
@@ -326,10 +418,22 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
               <div className="player-card-bottom"><span>{dartsUsed} PILER</span><span className="last-visit">SISTE TUR: <strong>{playerLastVisit ? playerLastVisit.bust ? 'BUST' : `${playerLastVisit.total}${playerLastVisit.checkout ? ' · UTGANG' : ''}` : '—'}</strong></span></div>
             </article>
           })}
+            <section className="online-match-center" aria-label="Kampoversikt">
+              <div><span>LEGG</span><strong>{game.player_one_legs} – {game.player_two_legs}</strong><small>BEST AV {game.best_of_legs}</small></div>
+              <div><span>SISTE TUR</span><strong>{lastVisit ? lastVisit.bust ? 'BUST' : lastVisit.total : '—'}</strong>{lastVisit && <small>{lastVisit.player === game.player_one ? game.player_one_name : game.player_two_name}</small>}</div>
+              <div><span>HØYESTE UTGANG</span><strong>{Math.max(0, ...game.visits.filter((visit) => visit.checkout && !visit.bust).map((visit) => visit.total)) || '—'}</strong></div>
+            </section>
+            <div className="online-stage-entry">
+              {game.status === 'active' && game.current_player === userId && !pendingVisit
+                ? <form onSubmit={submitStageVisit}><label className="online-stage-entry-label">Totalsum · piler/dobbel nedenfor<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" required /></label><button type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button></form>
+                : <p>{game.status === 'active' ? 'Venter på neste tur' : game.status === 'finished' ? 'Kampen er ferdig' : 'Se kampstatus nedenfor'}</p>}
+            </div>
+            </div>
+            <div className="online-score-action">
             {game.status === 'finished' ? <p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant kampen.</p>
               : game.status === 'awaiting_confirmation' ? <div><p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant. Sluttresultatet må bekreftes av motstanderen før det lagres i turneringen.</p>{game.winner !== userId && <button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_confirm_result', { match_id: game.id, expected_revision: game.revision })}>Bekreft sluttresultatet</button>}</div>
               : game.status === 'bull_off' ? <div><p>Begge har brukt 42 piler. Kast mot bull og velg hvem som kom nærmest. Begge må velge samme spiller.</p><div className="online-actions">{([game.player_one, game.player_two]).map((id) => <button key={id} type="button" disabled={busy} aria-pressed={(userId === game.player_one ? game.player_one_bull_vote : game.player_two_bull_vote) === id} onClick={() => void act('online_501_bull_vote', { match_id: game.id, expected_revision: game.revision, selected_winner: id })}>{id === game.player_one ? game.player_one_name : game.player_two_name}</button>)}</div></div>
-                : pendingVisit ? null : game.current_player === userId ? <form className="online-entry" onSubmit={submitVisit}>
+                : pendingVisit ? null : game.current_player === userId ? <><form className="online-entry" onSubmit={submitVisit}>
                   <p className="eyebrow">REGISTRER POENG</p><h2>Din tur</h2>
                   <label>Totalsum · 0–180<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" required /></label>
                   <p aria-live="polite">{ownScore === undefined ? '' : previewVisit(total, ownScore, bust)}</p>
@@ -342,8 +446,34 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
                   <label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label>
                   <label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label>
                 </form>
+                <details className="online-quick-options">
+                  <summary>Valg for piler, dobbel og bust</summary>
+                  <div>
+                    <label>Piler brukt<select disabled={busy} value={selectedDarts} onChange={(event) => setDarts(Number(event.target.value))}>{[1, 2, 3].filter((count) => count <= maxDarts).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+                    <label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label>
+                    <label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label>
+                  </div>
+                </details></>
                   : <p className="online-waiting" role="status">Venter på {game.current_player === game.player_one ? game.player_one_name : game.player_two_name}.</p>}
             </div>
+            </div>
+            {(game.status === 'finished' || game.status === 'awaiting_confirmation') && <section className="online-result-stats" aria-label="Kampstatistikk">
+              <h2>Kampstatistikk</h2>
+              <p>Utganger per utgangsmulighet er andelen turer som startet med en mulig utgang og endte i utgang. Dette er ikke treffprosent på dobbelpiler.</p>
+              <div className="online-result-table"><table>
+                <thead><tr><th scope="col">Spiller</th><th scope="col">3-pilssnitt</th><th scope="col">Beste tur</th><th scope="col">Utganger per utgangsmulighet</th></tr></thead>
+                <tbody>{([1, 2] as const).map((number) => {
+                  const id = number === 1 ? game.player_one : game.player_two
+                  const name = number === 1 ? game.player_one_name : game.player_two_name
+                  const score = number === 1 ? game.player_one_score : game.player_two_score
+                  const legs = number === 1 ? game.player_one_legs : game.player_two_legs
+                  const visits = game.visits.filter((visit) => visit.player === id).map((visit) => ({ ...visit, darts: null }))
+                  const stats = summarizePlayer({ id, name, score, visits }, legs)
+                  const { checkouts, opportunities } = checkoutOpportunities(visits)
+                  return <tr key={id}><th scope="row">{name}</th><td>{stats.average3.toFixed(1)}</td><td>{stats.highestVisit}</td><td>{opportunities ? `${checkouts} av ${opportunities} (${(checkouts / opportunities * 100).toFixed(1)} %)` : 'Ingen utgangsmuligheter'}</td></tr>
+                })}</tbody>
+              </table></div>
+            </section>}
             {game.previous_state && lastVisit?.player === userId && !game.player_one_bull_vote && !game.player_two_bull_vote && <button type="button" disabled={busy} onClick={() => void act('online_501_undo', { match_id: game.id, expected_revision: game.revision })}>Angre min siste tur</button>}
           </>}
       {['pending', 'active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <button type="button" disabled={busy} onClick={() => {

@@ -14,3 +14,7 @@ export function previewVisit(value: string, score: number, manualBust: boolean):
   if (remaining === 0) return `${total} poeng · 0 igjen · utgang må bekreftes`
   return `${total} poeng · ${remaining} igjen`
 }
+
+export function needsCheckoutDeclaration(value: string, score: number | undefined, doubleOut: boolean, bust: boolean): boolean {
+  return score !== undefined && parseVisitTotal(value) === score && !doubleOut && !bust
+}

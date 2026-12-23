@@ -19,6 +19,21 @@ darts.push({ points: 50, label: 'Bull', kind: 'bull', target: 25 })
 const finishDarts = darts.filter((dart) => dart.kind === 'double' || dart.kind === 'bull')
 const preferredDoubles = [20, 16, 18, 12, 10, 8, 14, 15, 9, 6, 4, 2, 1]
 
+const checkoutScores = [new Set<number>(), new Set<number>(), new Set<number>()]
+const setupScores = new Set([0, ...darts.map((dart) => dart.points)])
+for (const finish of finishDarts) {
+  checkoutScores[0].add(finish.points)
+  for (const first of setupScores) {
+    checkoutScores[1].add(finish.points + first)
+    for (const second of setupScores) checkoutScores[2].add(finish.points + first + second)
+  }
+}
+
+export function isCheckoutPossible(score: number, dartsAvailable: number): boolean {
+  return Number.isInteger(score) && Number.isInteger(dartsAvailable) && dartsAvailable >= 1 && dartsAvailable <= 3
+    && checkoutScores[dartsAvailable - 1].has(score)
+}
+
 function finishRank(dart: Dart): number {
   if (dart.kind === 'bull') return 14
   const preferredIndex = preferredDoubles.indexOf(dart.target)

@@ -1302,29 +1302,56 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-match-list button[aria-pressed="true"], .online-actions button[aria-pressed="true"] { border-color: #ffe397; background: #40351b; }
 .online-match-list span { color: var(--muted); font-size: 12px; }
 .online-page.has-selected-match { max-width: 1500px; padding-top: 16px; }
-.online-match-heading { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.online-match-heading { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 14px; border: 2px solid #eac859; background: linear-gradient(135deg, #090909, #211c09 48%, #090909); color: #fff; }
+.online-match-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.online-match-brand img { width: 58px; height: 58px; object-fit: contain; }
+.online-match-brand p { margin: 0; color: #ffdf73; font-weight: 700; }
 .online-match-heading .eyebrow { margin: 0 0 4px; }
-.online-match-heading h1 { margin: 0; font: 500 36px/1 var(--serif); }
+.online-match-heading h1 { margin: 0; font: italic 900 clamp(22px, 2.5vw, 36px)/1 Arial, sans-serif; }
 .online-back-button { justify-self: end; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+.online-match-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.online-match-status p { margin: 0; }
+.online-match-status button { min-height: 44px; padding: 8px 12px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
 .online-match-panel { padding: 0; border: 0; background: transparent; }
 .online-page.is-custom .online-match-panel { background: transparent; border: 0; }
-.online-scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .75fr) minmax(0, 1fr); align-items: start; gap: 10px; }
-.online-scoreboard > .player-card:first-child { grid-column: 1; grid-row: 1; }
-.online-scoreboard > .player-card:nth-child(2) { grid-column: 3; grid-row: 1; }
-.online-scoreboard > :not(.player-card) { grid-column: 2; grid-row: 1; }
+.online-scoreboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; padding: 10px; border: 2px solid #eac859; background: repeating-linear-gradient(135deg, #090909 0 12px, #151207 12px 14px); color: #fff; }
+.online-stage { display: contents; }
+.online-stage > .online-camera { grid-column: 1 / -1; grid-row: 1; }
+.online-stage > .online-player-1 { grid-column: 1; grid-row: 2; }
+.online-stage > .online-player-2 { grid-column: 2; grid-row: 2; }
+.online-stage > .online-match-center { grid-column: 1 / -1; grid-row: 3; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.online-scoreboard > .online-score-action { grid-column: 1 / -1; grid-row: 4; }
+.online-stage-entry, .online-stage-highlights, .online-stage-no-camera { display: none; }
+.online-scoreboard .online-score-card:not(.has-custom-colors) { border-color: #eac859; background: linear-gradient(155deg, #1a170a, #050505 70%); color: #fff; }
+.online-scoreboard .online-score-card.is-active { border-color: #fff06a; box-shadow: inset 0 0 0 2px #eac859, 0 0 12px #eac85980; }
+.online-scoreboard .online-score-card { padding: 12px; }
+.online-scoreboard .online-score-card .player-card-top { min-height: 0; }
+.online-scoreboard .online-score-card .score-display { margin: 6px 0; text-align: center; font-family: Arial, sans-serif; font-size: clamp(48px, 7vw, 92px); font-weight: 900; font-style: italic; }
+.online-scoreboard .online-score-card .player-name-wrap h2 { font-family: Arial, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; }
+.online-scoreboard .online-score-card .player-stats { gap: 5px; margin: 6px 0; padding: 6px 0; border-color: #9c831c; }
+.online-scoreboard .online-score-card .player-card-bottom, .online-scoreboard .online-score-card .player-card-bottom > span:first-child, .online-scoreboard .online-score-card .last-visit { font-size: 15px; }
+.online-scoreboard .online-score-card .last-visit strong { font-size: 18px; }
+.online-match-center { display: grid; gap: 8px; text-align: center; }
+.online-match-center > div { display: grid; gap: 3px; padding: 12px 6px; border: 2px solid #eac859; background: #080808; }
+.online-match-center span, .online-match-center small { color: #ffdf73; font-weight: 800; overflow-wrap: anywhere; }
+.online-match-center strong { color: #fff; font: 900 clamp(24px, 3vw, 44px)/1 Arial, sans-serif; }
+.online-score-action { min-width: 0; width: min(100%, 620px); justify-self: center; }
+.online-quick-options { display: none; }
 .online-score-card.has-custom-colors { background: var(--player-background); border-color: var(--player-text); color: var(--player-text); }
 .online-score-card.has-custom-colors :is(.player-name-wrap h2, .player-number, .score-display, .legs-progress > span, .player-stats strong, .player-stats span, .player-card-bottom, .last-visit) { color: var(--player-text); }
-.online-entry { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid #c4c9bd; border-radius: 8px; background: #fffefa; color: #19231e; }
+.online-entry { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 2px solid #eac859; border-radius: 4px; background: #11110f; color: #fff; }
 .online-entry h2, .online-entry p { margin: 0; }
-.online-panel .online-entry p { color: #51594f; }
-.online-panel .online-entry .eyebrow { color: #175c45; }
+.online-panel .online-entry p { color: #fff; }
+.online-panel .online-entry .eyebrow { color: #ffdf73; }
+.online-entry input:not([type="checkbox"]), .online-entry select { border: 1px solid #bca440; background: #080808; color: #fff; }
 .online-entry input:not([type="checkbox"]) { font: 700 32px var(--mono); }
 .online-entry input[type="checkbox"] { width: 20px; height: 20px; vertical-align: middle; }
 .online-entry > button { min-height: 48px; }
+.online-entry > .primary-button { border: 1px solid #ffe76b; background: #eac859; color: #111; }
 .online-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.online-keypad button { min-height: 48px; border: 1px solid #b5b9ae; border-radius: 5px; background: #f4f1e9; color: #19231e; font-size: 22px; font-weight: 700; cursor: pointer; }
+.online-keypad button { min-height: 48px; border: 1px solid #a68e32; border-radius: 5px; background: #242012; color: #fff; font-size: 22px; font-weight: 700; cursor: pointer; }
 .online-waiting { padding: 16px; border: 1px solid var(--line); }
-.online-camera { display: grid; gap: 8px; margin-bottom: 16px; padding: 10px; border: 1px solid #eac859; background: #11110f; color: #ffdf73; }
+.online-camera { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 2px solid #eac859; background: #11110f; color: #ffdf73; }
 .online-camera.is-enabled { position: sticky; top: 0; z-index: 12; }
 .online-match-panel .online-camera p { color: inherit; }
 .online-match-panel .online-camera .online-error { color: #ffb5a2; }
@@ -1332,6 +1359,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-camera-heading h2, .online-camera p { margin: 0; }
 .online-camera-heading h2 { font-size: 16px; }
 .online-camera-heading p { margin-top: 6px; }
+.online-camera-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.online-page.is-custom .online-panel .online-camera button { border-color: #ffdf73; background: #11110f; color: #ffdf73; }
 .online-camera-heading button, .online-microphone-button { min-height: 44px; padding: 8px 14px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
 .online-microphone-button { justify-self: start; }
 .online-camera-status { font-size: 12px; }
@@ -1347,28 +1376,123 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-camera-sliders label { display: grid; gap: 4px; }
 .online-camera-sliders input { width: 100%; min-height: 44px; margin: 0; }
 .online-camera-adjustments button { min-height: 44px; margin-top: 8px; padding: 8px 14px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
-.online-camera-videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: min(100%, 240px, 32vh); justify-self: center; }
-.online-camera-videos.is-single { grid-template-columns: minmax(0, 1fr); }
-.online-camera-videos > [hidden] { display: none; }
-.online-camera-videos h3 { margin: 0 0 6px; font-size: 14px; }
-.online-camera-frame { overflow: hidden; aspect-ratio: 16 / 9; background: #000; }
+.online-camera-videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: min(100%, 840px, 70vh); justify-self: center; }
+.online-camera-videos.is-reversed > :first-child { grid-column: 2; grid-row: 1; }
+.online-camera-videos.is-reversed > :nth-child(2) { grid-column: 1; grid-row: 1; }
+.online-camera-videos h3 { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+.online-camera-frame { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border: 2px solid #8e7722; background: #000; }
+.online-camera-feed.is-turn .online-camera-frame { border-color: #ffdf73; box-shadow: 0 0 8px #eac85999; }
+.online-camera-placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 12px; }
 .online-camera-videos video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
 .online-camera-videos p { margin-top: 6px; }
+.online-camera-mini { display: none; }
+.online-result-stats { margin-top: 16px; padding: 16px; border: 1px solid #eac859; background: #11110f; color: #ffdf73; }
+.online-match-panel .online-result-stats p { color: inherit; }
+.online-result-table { overflow-x: auto; }
+.online-result-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.online-result-table th, .online-result-table td { padding: 8px; border-bottom: 1px solid #71612e; }
 .online-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .online-actions button, .online-panel > button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 .online-error { margin: 0; color: #ffb5a2; }
-@media (max-width: 900px) {
-  .online-scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .online-scoreboard > .player-card:first-child { grid-column: 1; grid-row: 1; }
-  .online-scoreboard > .player-card:nth-child(2) { grid-column: 2; grid-row: 1; }
-  .online-scoreboard > :not(.player-card) { grid-column: 1 / -1; grid-row: 2; }
+@media (min-width: 1100px) {
+  .online-scoreboard { display: block; padding: 0; border: 0; background: transparent; }
+  .online-stage { position: relative; display: block; width: 100%; aspect-ratio: 1672 / 941; container-type: inline-size; background: #000 url('/online-match-background.png') center / 100% 100% no-repeat; }
+  .online-stage::after { content: ''; position: absolute; z-index: 2; right: .8%; top: 82.4%; width: 16.8%; height: 10%; background: #080808; }
+  .online-stage .online-score-card { display: contents; }
+  .online-stage .online-score-card .player-card-top, .online-stage .online-score-card .score-display, .online-stage-highlights, .online-stage .online-score-card .player-stats, .online-stage .online-score-card .legs-progress, .online-stage .online-score-card .player-card-bottom { position: absolute; z-index: 2; min-width: 0; margin: 0; background: #080808; color: #fff; }
+  .online-stage .online-score-card .player-card-top { top: 4.7%; width: 31%; height: 11.6%; display: flex; flex-wrap: nowrap; justify-content: center; gap: 3px; overflow: hidden; padding: 2px; text-align: center; }
+  .online-stage .online-player-1 .player-card-top { left: 5.7%; }
+  .online-stage .online-player-2 .player-card-top { right: 5.7%; }
+  .online-stage .online-score-card .player-name-wrap { min-width: 0; }
+  .online-stage .online-score-card .player-name-wrap h2 { margin: 0; font-size: clamp(14px, 1.8cqw, 28px); line-height: 1.1; overflow-wrap: anywhere; }
+  .online-stage .online-score-card .player-number { display: none; }
+  .online-stage .online-score-card .turn-tag { flex: 0 0 auto; padding: 3px; font-size: clamp(9px, .7cqw, 11px); }
+  .online-stage .online-score-card .score-display { top: 11%; width: 31%; height: 15.9%; display: grid; place-items: center; background: linear-gradient(to bottom, transparent 0 31%, #080808 31%); font-size: clamp(52px, 7.6cqw, 122px); line-height: 1; }
+  .online-stage .online-player-1 .score-display { left: 5.7%; }
+  .online-stage .online-player-2 .score-display { right: 5.7%; }
+  .online-stage-highlights { top: 27.1%; width: 40%; height: 4.5%; display: flex; align-items: center; justify-content: space-around; gap: 4px; padding: 0 4px; font: 800 clamp(10px, 1.05cqw, 16px)/1 Arial, sans-serif; }
+  .online-player-1 .online-stage-highlights { left: 1%; }
+  .online-player-2 .online-stage-highlights { right: 1%; }
+  .online-stage .online-score-card .player-stats { top: 33.4%; width: 12.2%; height: 24.7%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(8, minmax(0, 1fr)); gap: 0; padding: 3px; border: 0; }
+  .online-player-1 .player-stats, .online-player-1 .legs-progress, .online-player-1 .player-card-bottom { left: 1.1%; }
+  .online-player-2 .player-stats, .online-player-2 .legs-progress, .online-player-2 .player-card-bottom { right: 1.1%; }
+  .online-stage .online-score-card .player-stats > div { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 2px; min-height: 0; }
+  .online-stage .online-score-card .player-stats strong, .online-stage .online-score-card .player-stats span { color: #fff; font: 700 clamp(8px, .8cqw, 13px)/1 Arial, sans-serif; letter-spacing: 0; }
+  .online-stage .online-score-card .legs-progress { top: 59.4%; width: 12.2%; height: 4%; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 2px; }
+  .online-stage .online-score-card .legs-progress > div { display: none; }
+  .online-stage .online-score-card .legs-progress > span { color: #ffdf73; font-size: clamp(9px, .8cqw, 13px); }
+  .online-stage .online-score-card .player-card-bottom { top: 63.4%; width: 12.2%; height: 17.1%; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 3px; border: 0; text-align: center; }
+  .online-stage .online-score-card .player-card-bottom > span, .online-stage .online-score-card .last-visit, .online-stage .online-score-card .last-visit strong { color: #fff; font-size: clamp(10px, 1cqw, 16px); }
+  .online-stage .online-score-card.has-custom-colors :is(.player-card-top, .score-display, .online-stage-highlights, .player-stats, .legs-progress, .player-card-bottom) { background: var(--player-background); color: var(--player-text); }
+  .online-stage .online-score-card.has-custom-colors .score-display { background: linear-gradient(to bottom, transparent 0 31%, var(--player-background) 31%); }
+  .online-stage .online-score-card.has-custom-colors :is(.player-stats strong, .player-stats span, .legs-progress > span, .player-card-bottom > span, .last-visit, .last-visit strong) { color: var(--player-text); }
+  .online-stage > .online-match-center { position: absolute; z-index: 2; left: 43.1%; top: 26.4%; width: 13.8%; height: 49%; display: grid; grid-template-columns: 1fr; grid-template-rows: 34% 39% 27%; gap: 0; }
+  .online-stage .online-match-center > div { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 3px; border: 0; background: #080808; }
+  .online-stage .online-match-center span, .online-stage .online-match-center small { font-size: clamp(10px, 1.1cqw, 17px); }
+  .online-stage .online-match-center strong { font-size: clamp(22px, 3cqw, 48px); }
+  .online-stage .online-camera, .online-stage .online-camera.is-enabled { position: absolute; z-index: 3; inset: 0; display: block; padding: 0; border: 0; background: transparent; pointer-events: none; }
+  .online-stage .online-camera-heading, .online-stage .online-camera-videos { display: contents; }
+  .online-stage .online-camera-heading > div:first-child { display: none; }
+  .online-stage .online-camera-feed { position: absolute; top: 33.7%; width: 27%; height: 46.9%; }
+  .online-stage .online-camera-feed:first-child, .online-stage .online-camera-videos.is-reversed .online-camera-feed:nth-child(2) { left: 14.8%; right: auto; }
+  .online-stage .online-camera-feed:nth-child(2), .online-stage .online-camera-videos.is-reversed .online-camera-feed:first-child { left: auto; right: 14.8%; }
+  .online-stage .online-camera-feed h3 { position: absolute; z-index: 1; top: 0; left: 0; max-width: 100%; margin: 0; padding: 3px 5px; background: #080808d9; font-size: clamp(10px, .9cqw, 14px); }
+  .online-stage .online-camera-frame { width: 100%; height: 100%; aspect-ratio: auto; }
+  .online-stage .online-camera-videos video { width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
+  .online-stage .online-camera-controls { position: absolute; left: .8%; top: 82.4%; width: 34.7%; height: 10%; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; padding: 5px; background: #080808; pointer-events: auto; }
+  .online-stage .online-camera-controls button { flex: 1 1 0; min-width: 0; padding: 5px; font-size: clamp(10px, 1cqw, 16px); }
+  .online-stage .online-camera-status { position: absolute; left: 64.7%; top: 82.4%; width: 17%; height: 10%; display: grid; place-items: center; margin: 0; padding: 5px; background: #080808; font-size: clamp(9px, .8cqw, 13px); text-align: center; }
+  .online-stage .online-camera-settings { position: absolute; right: .8%; top: 82.4%; width: 16.8%; height: 10%; padding: 5px; background: #080808; pointer-events: auto; }
+  .online-stage .online-camera-settings > summary { min-height: 100%; font-size: clamp(10px, .9cqw, 14px); }
+  .online-stage .online-camera-settings[open] { top: auto; bottom: 7.6%; height: auto; max-height: 40%; overflow-y: auto; border: 1px solid #eac859; }
+  .online-stage .online-camera > .online-error, .online-stage .online-camera > .online-microphone-button { position: absolute; z-index: 5; right: 1%; top: 76%; width: 21%; padding: 6px; background: #11110f; pointer-events: auto; }
+  .online-stage .online-camera-mini { position: fixed; z-index: 20; top: 8px; right: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: min(360px, 35vw); padding: 6px; border: 2px solid #eac859; background: #11110f; }
+  .online-camera-mini.is-reversed > :first-child { grid-column: 2; grid-row: 1; }
+  .online-camera-mini.is-reversed > :nth-child(2) { grid-column: 1; grid-row: 1; }
+  .online-camera-mini > div { min-width: 0; overflow: hidden; }
+  .online-camera-mini span { display: block; overflow: hidden; color: #ffdf73; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+  .online-camera-mini video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
+  .online-stage-no-camera { position: absolute; z-index: 3; inset: 0; display: block; pointer-events: none; }
+  .online-stage-no-camera span { position: absolute; display: grid; place-items: center; background: #080808; color: #ffdf73; font-size: clamp(10px, 1cqw, 16px); }
+  .online-stage-no-camera span:nth-child(1), .online-stage-no-camera span:nth-child(2) { top: 33.7%; width: 27%; height: 46.9%; }
+  .online-stage-no-camera span:nth-child(1) { left: 14.8%; }
+  .online-stage-no-camera span:nth-child(2) { right: 14.8%; }
+  .online-stage-no-camera span:nth-child(3), .online-stage-no-camera span:nth-child(4) { top: 82.4%; width: 34.7%; height: 10%; }
+  .online-stage-no-camera span:nth-child(3) { left: .8%; }
+  .online-stage-no-camera span:nth-child(4) { right: .8%; }
+  .online-stage-entry { position: absolute; z-index: 4; left: 36.3%; top: 82.4%; width: 27.4%; height: 10%; display: grid; place-items: center; padding: 5px; background: #080808; }
+  .online-stage-entry form { display: flex; align-items: center; gap: 5px; width: 100%; }
+  .online-stage-entry-label { flex: 1 1 auto; min-width: 0; color: #ffdf73; font-size: clamp(9px, .8cqw, 13px); font-weight: 700; }
+  .online-stage-entry input { display: block; width: 100%; min-height: 44px; padding: 5px; border: 1px solid #eac859; background: #111; color: #fff; font-size: clamp(16px, 1.5cqw, 24px); }
+  .online-stage-entry button { flex: 0 0 auto; min-height: 44px; padding: 6px 12px; border: 1px solid #ffe76b; background: #eac859; color: #111; font-weight: 800; cursor: pointer; }
+  .online-match-panel .online-stage-entry p { margin: 0; color: #ffdf73; text-align: center; }
+  .online-scoreboard > .online-score-action { margin: 12px auto 0; }
+  .online-score-action .online-entry { display: none; }
+  .online-quick-options { display: block; padding: 8px 12px; border: 1px solid #eac859; background: #11110f; color: #fff; }
+  .online-quick-options summary { min-height: 44px; display: flex; align-items: center; color: #ffdf73; font-weight: 700; cursor: pointer; }
+  .online-quick-options > div { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 8px 0; }
+  .online-quick-options label { display: grid; gap: 6px; }
+  .online-quick-options label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 44px; }
+  .online-quick-options input[type="checkbox"] { width: 20px; height: 20px; }
+  .online-quick-options select { min-width: 90px; border: 1px solid #bca440; background: #080808; color: #fff; }
 }
 @media (max-width: 480px) {
   .online-page { padding-top: 24px; }
   .online-panel { padding: 14px; }
   .online-match-panel { padding: 0; }
   .online-match-heading { grid-template-columns: 1fr auto; }
+  .online-match-brand img { width: 44px; height: 44px; }
+  .online-match-brand p { display: none; }
+  .online-match-brand h1 { font-size: 17px; }
   .online-back-button { grid-column: 1 / -1; justify-self: start; }
+  .online-match-status { gap: 4px 8px; font-size: 11px; }
+  .online-scoreboard { padding: 6px; gap: 6px; }
+  .online-camera-controls { flex-wrap: nowrap; width: 100%; }
+  .online-camera-controls button { flex: 1 1 0; min-width: 0; padding: 6px; font-size: 12px; }
+  .online-camera-videos { gap: 6px; }
+  .online-camera-videos h3 { min-height: 28px; font-size: 11px; }
+  .online-match-center > div { padding: 8px 4px; }
+  .online-match-center span, .online-match-center small { font-size: 10px; }
   .online-scoreboard .player-card { padding: 10px; }
   .online-scoreboard .player-name-wrap h2 { font-size: 18px; }
   .online-scoreboard .turn-tag { font-size: 11px; }

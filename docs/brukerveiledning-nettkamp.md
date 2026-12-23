@@ -14,7 +14,13 @@ Pågående nettkamper vises med spillernavn og stilling under **Live**, også fo
 4. Når det er din tur, skriver du totalsummen og antall piler du brukte. Merk av **Siste pil var dobbel** ved utgang og trykk **Før poeng**. Merk **Registrer bust** dersom turen var bust.
 5. Motstanderen ser oppdatert stilling og fører sin tur. Oversikten oppdateres automatisk.
 
+På bred skjerm fører du totalsummen direkte på tavlen. Åpne **Valg for piler, dobbel og bust** under tavlen for å velge antall piler eller merke av for dobbel eller bust.
+
 Ved bust beholdes stillingen fra før turen. Du kan angre din siste tur før motstanderen har ført eller bekreftet sluttresultatet. Etter 42 piler hver uten utgang kaster dere mot bull og velger begge spilleren som kom nærmest. Hvis dere velger forskjellig, må valget rettes før dere kan fortsette.
+
+I kampen vises hvem som har tur, når stillingen sist ble oppdatert og om forbindelsen er borte. Trykk **Slå på turlyd** for å høre et kort varsel når turen går over til deg. Lyd aktiveres bare på denne enheten mens nettkamp er åpen, og nettleseren eller enheten kan begrense lyd i bakgrunnen.
+
+Etter kampen vises blant annet snitt, beste tur og utganger per utgangsmulighet. Det siste er andelen turer som startet med en mulig dobbelutgang og endte i utgang; det er ikke treffprosent for individuelle dobbelpiler. Turer uten utgangsmulighet teller ikke, og ved færre enn tre piler igjen teller bare utganger som er mulige med pilene som gjenstår.
 
 ## Kamera og mikrofon
 
@@ -24,9 +30,9 @@ Ved bust beholdes stillingen fra før turen. Du kan angre din siste tur før mot
 
 Når kameraet er slått på, kan du velge et annet tilkoblet kamera under **Velg kamera**. Videoen kobles til på nytt, og mikrofonen slås av ved byttet. Slå på mikrofonen igjen hvis du vil fortsette å snakke.
 
-Visningen bytter automatisk til kameraet til spilleren som har tur. Pek kameraet mot dartskiven. Den andre spilleren ser den nye visningen når stillingen er oppdatert.
+Begge kamerabildene vises samtidig, med markering rundt kameraet til spilleren som har tur. Pek kameraet mot dartskiven.
 
-Kamerabildet følger med øverst mens du blar i kampen. Under **Kamera- og lydinnstillinger** finner du mikrofon, kameravalg og **Juster bildet**. Der kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
+Kamerabildene følger med mens du blar i kampen: på bred skjerm vises en liten kameravisning når bildene på tavlen ikke er synlige. Mikrofonknappen ligger ved kameraet, sammen med status for kameraforbindelsen. Under **Kamera- og lydinnstillinger** finner du kameravalg og **Juster bildet**. Der kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
 
 Video og lyd er bare for kampens to deltakere og vises ikke i Live-oversikten. Bruk en oppdatert nettleser og en HTTPS-forbindelse. Dersom dere ikke får forbindelse, kontroller kamera- og mikrofontillatelser og internettforbindelsen.
 
