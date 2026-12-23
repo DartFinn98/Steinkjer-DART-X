@@ -2,6 +2,8 @@
 
 Begge trenger en bekreftet konto, hver sin dartskive og internett. Kamera er ikke nødvendig. Hver spiller fører bare sine egne poeng.
 
+En rød prikk ved **Nettkamp** i menyen varsler om ubesvarte invitasjoner. Menyen sjekker automatisk etter nye invitasjoner.
+
 ## Treningskamp
 
 1. Logg inn og åpne **Nettkamp** på begge enhetene.

@@ -976,6 +976,7 @@ function App() {
   const [savedData, setSavedData] = useState<SavedData>({ players: [], matches: [] })
   const [savedDataReady, setSavedDataReady] = useState(false)
   const [databaseMessage, setDatabaseMessage] = useState('')
+  const [incomingOnlineInvitations, setIncomingOnlineInvitations] = useState(0)
   const [session, setSession] = useState<Session | null>(null)
   const [guestName, setGuestName] = useState<string | null>(null)
   const [registeredPlayerNames, setRegisteredPlayerNames] = useState<string[]>([])
@@ -1254,6 +1255,56 @@ function App() {
     })
     return () => { mounted = false }
   }, [appSection, session])
+
+  useEffect(() => {
+    const client = supabase
+    const userId = session?.user.id
+    if (!userId || !client) {
+      setIncomingOnlineInvitations(0)
+      return
+    }
+    const activeClient: NonNullable<typeof supabase> = client
+    const activeUserId: string = userId
+
+    let active = true
+    let polling = false
+    let hasReportedError = false
+    const errorMessage = 'Kunne ikke kontrollere om du har fått kampinvitasjoner.'
+
+    async function updateIncomingInvitations() {
+      if (polling) return
+      polling = true
+      try {
+        const { count, error } = await activeClient
+          .from('online_501_matches')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', 'pending')
+          .neq('invited_by', activeUserId)
+        if (error) throw error
+        if (active) {
+          setIncomingOnlineInvitations(count ?? 0)
+          if (hasReportedError) setDatabaseMessage((current) => current === errorMessage ? '' : current)
+          hasReportedError = false
+        }
+      } catch {
+        if (active && !hasReportedError) {
+          setDatabaseMessage(errorMessage)
+          hasReportedError = true
+        }
+      } finally {
+        polling = false
+      }
+    }
+
+    void updateIncomingInvitations()
+    const timer = window.setInterval(() => { void updateIncomingInvitations() }, 5000)
+    window.addEventListener('focus', updateIncomingInvitations)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', updateIncomingInvitations)
+    }
+  }, [session])
 
   useEffect(() => {
     let mounted = true
@@ -3165,7 +3216,17 @@ function App() {
           <div className="topbar-nav-group" aria-label="Klubb">
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}>Live</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'players' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'players' ? 'scoreboard' : 'players')}>Spillere</button>
-            {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'online' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'online' ? 'scoreboard' : 'online')}>Nettkamp</button>}
+            {session && <button
+              className="topbar-nav-link"
+              type="button"
+              aria-current={appSection === 'online' ? 'page' : undefined}
+              aria-label={incomingOnlineInvitations > 0
+                ? `Nettkamp, ${incomingOnlineInvitations} ventende ${incomingOnlineInvitations === 1 ? 'invitasjon' : 'invitasjoner'}`
+                : 'Nettkamp'}
+              onClick={() => setAppSection(appSection === 'online' ? 'scoreboard' : 'online')}
+            >
+              Nettkamp{incomingOnlineInvitations > 0 && <span className="online-invitation-dot" aria-hidden="true" />}
+            </button>}
             {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'profile' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'profile' ? 'scoreboard' : 'profile')}>Min statistikk</button>}
           </div>
           {(session || !guestName) && <div className="topbar-nav-group" aria-label="Turnering og påmelding">
