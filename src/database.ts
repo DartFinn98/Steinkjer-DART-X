@@ -166,6 +166,7 @@ export type TournamentGameHistory = {
 
 export type TournamentMatchProgress = {
   progressId?: string
+  onlineMatchId?: string
   courtNumber?: 1 | 2 | 3 | 4 | 5
   refereeSignupId?: string | null
   players: TournamentGamePlayer[]
@@ -191,6 +192,7 @@ export type TournamentMatch = {
   playerOneLegs: number | null
   playerTwoLegs: number | null
   winnerSignupId: string | null
+  onlineResultId?: string
   refereeSignupId?: string
   courtNumber?: 1 | 2 | 3 | 4 | 5
   poolMeeting?: 1 | 2

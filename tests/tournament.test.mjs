@@ -42,6 +42,17 @@ test('neste kamp tilbys ikke på opptatt eller uavklart bane, eller når en spil
   assert.equal(getNextTournamentMatchForCourt(t, 1, 1)?.id, 'shared')
 })
 
+test('nettkamp opptar spillerne, men hindrer ikke valg av en fysisk bane', () => {
+  const t = tournament()
+  t.matches[0].inProgress = { onlineMatchId: 'online', refereeSignupId: null }
+  assert.equal(getAvailableTournamentMatchCourt(t, t.matches[2]), 1)
+  assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1).map((item) => item.id), ['shared', 'preferred'])
+  assert.equal(getBusyTournamentSignupIds(t).has('d'), true)
+  assert.equal(getBusyTournamentSignupIds(t).has('e'), true)
+  t.matches[0].inProgress = {}
+  assert.equal(getAvailableTournamentMatchCourt(t, t.matches[2]), null)
+})
+
 test('administrator kan velge en annen klar kamp på ledig bane, også fra en annen pulje', () => {
   const t = tournament()
   assert.deepEqual(getAvailableTournamentMatchesForCourt(t, 1).map((item) => item.id), ['other', 'shared', 'preferred'])

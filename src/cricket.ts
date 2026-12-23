@@ -12,6 +12,14 @@ export type CricketVisitResult = {
   score: number
 }
 
+export function addCricketDart(darts: [string, string, string], dart: string): [string, string, string] | null {
+  const index = darts.indexOf('')
+  if (index === -1) return null
+  const next: [string, string, string] = [...darts]
+  next[index] = dart
+  return next
+}
+
 export function applyCricketVisit(
   currentMarks: CricketMarks,
   opponentMarks: CricketMarks[],

@@ -17,10 +17,11 @@ import type { Stein5KampResult } from './Stein5KampGame'
 import { SteinkjerDuel } from './SteinkjerDuel'
 import type { DuelScore } from './duel'
 import { GameSelection } from './GameSelection'
+import { Online501 } from './Online501'
 import type { GameMode } from './GameSelection'
 import { contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePlayerColors, uniquePlayerColors } from './scoreboardColors'
 import type { ColorPair, ScoreboardColors } from './scoreboardColors'
-import { applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
+import { addCricketDart, applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
 import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
 
@@ -37,7 +38,7 @@ type Player = TournamentGamePlayer
 type Snapshot = TournamentGameHistory
 type EntryMode = 'darts' | 'total'
 type GamePhase = 'setup' | 'bull-off' | 'leg-bull-off' | 'playing'
-type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'ranking' | 'live'
+type AppSection = 'scoreboard' | 'club-evenings' | 'players' | 'profile' | 'admin' | 'tournament' | 'ranking' | 'live' | 'online'
 type CoinSide = 'kron' | 'mynt'
 type CourtNumber = 1 | 2 | 3 | 4 | 5
 type Visit = TournamentGamePlayer['visits'][number]
@@ -177,7 +178,7 @@ function TournamentBoard({
   const activeMatchCount = tournament?.matches.filter((match) => match.inProgress).length ?? 0
   const activeMatches = tournament?.matches.filter((match) => match.inProgress) ?? []
   const assignedBoards = new Set(activeMatches.flatMap((match) => match.inProgress?.courtNumber ? [match.inProgress.courtNumber] : []))
-  const unassignedActiveMatches = activeMatches.filter((match) => !match.inProgress?.courtNumber)
+  const unassignedActiveMatches = activeMatches.filter((match) => !match.inProgress?.onlineMatchId && !match.inProgress?.courtNumber)
   const poolsComplete = poolMatches.length > 0 && poolMatches.every((match) => match.winnerSignupId !== null)
   const cupMatches = tournament?.matches.filter((match) => match.phase === 'cup') ?? []
   const cupRoundMatches = tournament && cupMatches.length > 0
@@ -332,7 +333,7 @@ function TournamentBoard({
           const playerTwoStats = summarizePlayer(playerTwo, progress.legsWon[playerTwo.id] ?? 0)
           return <div key={match.id} className="tournament-large-match-card">
             <div className="match-header">
-              <span className="match-court">{progress.courtNumber ? `BANE ${progress.courtNumber}` : 'BANE SKAL TILDELES'}</span>
+              <span className="match-court">{progress.onlineMatchId ? 'NETTKAMP' : progress.courtNumber ? `BANE ${progress.courtNumber}` : 'BANE SKAL TILDELES'}</span>
               <span className="match-round">{roundLabel}</span>
             </div>
             <div className="match-referee">Dommer: {getTournamentMatchRefereeSignupId(tournament, match) ? participantName(getTournamentMatchRefereeSignupId(tournament, match)!) : 'Ikke tildelt'}</div>
@@ -369,7 +370,7 @@ function TournamentBoard({
                 </div>
               </div>
             </div>
-            {isAdmin && progress.courtNumber && <button className="tournament-play-button large" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Spill på bane {progress.courtNumber}</button>}
+            {isAdmin && !progress.onlineMatchId && progress.courtNumber && <button className="tournament-play-button large" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Spill på bane {progress.courtNumber}</button>}
           </div>
         })}</div>}
         {activeMatches.length > 0 && <ul className="tournament-day-match-list">{activeMatches.map((match) => {
@@ -384,13 +385,13 @@ function TournamentBoard({
           const availableForAssignment = ([1, 2, 3, 4, 5] as const).filter((court) => !activeMatches.some((other) => other.id !== match.id && other.inProgress?.courtNumber === court))
           return <li key={match.id}>
             <div className="tournament-day-match-info">
-              <strong>{progress.courtNumber ? `Bane ${progress.courtNumber}` : 'Bane må tildeles'} · {roundLabel}</strong>
+              <strong>{progress.onlineMatchId ? 'Nettkamp' : progress.courtNumber ? `Bane ${progress.courtNumber}` : 'Bane må tildeles'} · {roundLabel}</strong>
               <span>{playerOne} – {playerTwo}</span>
               <small>Stillingen er {progressScore} legg</small>
               <strong className="tournament-referee">Dommer: {refereeName ?? 'Ikke tildelt'}</strong>
             </div>
-            {isAdmin && <label className="tournament-board-select"><span>{progress.courtNumber ? 'FLYTT KAMP' : 'TILDEL BANE'}</span><select disabled={busy} value={progress.courtNumber ?? ''} onChange={(event) => { const selectedCourt = Number(event.target.value); if (isCourtNumber(selectedCourt)) onAssignBoard(match, selectedCourt) }}><option value="" disabled>Velg ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={!availableForAssignment.includes(court)}>Bane {court}{!availableForAssignment.includes(court) ? ' · opptatt' : ''}</option>)}</select></label>}
-            {isAdmin && progress.courtNumber && <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett på bane {progress.courtNumber}</button>}
+            {isAdmin && !progress.onlineMatchId && <label className="tournament-board-select"><span>{progress.courtNumber ? 'FLYTT KAMP' : 'TILDEL BANE'}</span><select disabled={busy} value={progress.courtNumber ?? ''} onChange={(event) => { const selectedCourt = Number(event.target.value); if (isCourtNumber(selectedCourt)) onAssignBoard(match, selectedCourt) }}><option value="" disabled>Velg ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={!availableForAssignment.includes(court)}>Bane {court}{!availableForAssignment.includes(court) ? ' · opptatt' : ''}</option>)}</select></label>}
+            {isAdmin && !progress.onlineMatchId && progress.courtNumber && <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett på bane {progress.courtNumber}</button>}
           </li>
         })}</ul>}
         <div className="tournament-day-queue">
@@ -681,7 +682,7 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
   const completed = match.winnerSignupId !== null
   const activeMatches = tournament.matches.filter((item) => item.inProgress)
   const occupiedCourts = new Set(activeMatches.flatMap((item) => item.inProgress?.courtNumber ? [item.inProgress.courtNumber] : []))
-  const hasUnassignedCourt = activeMatches.some((item) => !item.inProgress?.courtNumber)
+  const hasUnassignedCourt = activeMatches.some((item) => !item.inProgress?.onlineMatchId && !item.inProgress?.courtNumber)
   const matchCourt = chosenCourt ?? getAvailableTournamentMatchCourt(tournament, match)
   const busySignupIds = getBusyTournamentSignupIds(tournament)
   const matchPlayersReady = [match.playerOneSignupId, match.playerTwoSignupId].every((id) =>
@@ -740,7 +741,8 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
               : <button type="button" disabled={busy} onClick={() => { setConfirmUndo(true); setEditingResult(false) }}>Angre resultat</button>}
           </div>
           : <small className="tournament-result-locked">Låst etter at neste cupfase er startet.</small>)}</div>
-      : isAdmin && match.playerTwoSignupId && match.inProgress ? <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett kampen · {progressScore} legg</button>
+      : match.inProgress?.onlineMatchId ? <span className="tournament-match-pending">Nettkamp pågår · {progressScore} legg</span>
+        : isAdmin && match.playerTwoSignupId && match.inProgress ? <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett kampen · {progressScore} legg</button>
         : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{playerRefereeing ? 'Spiller dømmer nå' : 'Spill kamp på poengtavla'}</button></div>
         : <span className="tournament-match-pending">{isAdmin && !canPlayMatch ? 'Avslutt pågående kamp først' : 'Venter på resultat'}</span>}
   </li>
@@ -765,11 +767,6 @@ const DART_OPTION_GROUPS = [
     label: `Trippel ${index + 1} · ${(index + 1) * 3} poeng`,
   })) },
 ]
-
-const CRICKET_DART_OPTION_GROUPS = DART_OPTION_GROUPS.map((group) => ({
-  ...group,
-  options: group.options.filter((option) => option.value === 'MISS' || option.value === 'SB' || option.value === 'BULL' || /^[SDT](1[5-9]|20)$/.test(option.value)),
-})).filter((group) => group.options.length > 0)
 
 const FUNCTION_KEY_SCORES: Record<string, number> = {
   F1: 60, F2: 81, F3: 85, F4: 95, F5: 97, F6: 99, F7: 100, F8: 121, F9: 125, F10: 135, F11: 140, F12: 180,
@@ -1879,7 +1876,7 @@ function App() {
     finishLeg(legWinner.id, players, 'bull-off', activePlayer, nextHistory.at(-1) ?? null)
   }
 
-  function recordVisit(event?: FormEvent<HTMLFormElement>, checkoutDarts?: 1 | 2 | 3, quickTotal?: number) {
+  function recordVisit(event?: FormEvent<HTMLFormElement>, checkoutDarts?: 1 | 2 | 3, quickTotal?: number, cricketVisit?: DartInputs) {
     event?.preventDefault()
     if (!currentPlayer || winnerId) return
 
@@ -1908,7 +1905,7 @@ function App() {
       lastDartIsDouble = checkoutDarts !== undefined || (quickTotal === undefined && manualLastDartDouble)
       dartsThrown = checkoutDarts ?? (quickTotal === undefined ? manualDartsThrown : 3)
     } else {
-      const scoredDarts = darts.map(parseDartNotation)
+      const scoredDarts = (cricketVisit ?? darts).map(parseDartNotation)
       if (scoredDarts.some((dart) => dart === null)) {
         setMessage('Velg et kast for alle tre pilene.')
         return
@@ -2317,6 +2314,22 @@ function App() {
   function changeDart(index: number, value: string) {
     setDarts((current) => current.map((dart, dartIndex) => dartIndex === index ? value : dart) as DartInputs)
     setMessage('')
+  }
+
+  function recordCricketDart(value: string) {
+    const next = addCricketDart(darts, value)
+    if (!next) return
+    if (next.every(Boolean)) recordVisit(undefined, undefined, undefined, next)
+    else {
+      setDarts(next)
+      setMessage('')
+    }
+  }
+
+  function undoCricketDart() {
+    const index = darts[2] ? 2 : darts[1] ? 1 : darts[0] ? 0 : -1
+    if (index === -1) return
+    changeDart(index, '')
   }
 
   function setManualVisitTotal(value: string, dartsThrown: 1 | 2 | 3 = manualDartsThrown) {
@@ -2757,7 +2770,7 @@ function App() {
   }
 
   function restoreTournamentMatch(match: TournamentMatch) {
-    if (!selectedTournament || !match.inProgress || !isClubAdmin) return
+    if (!selectedTournament || !match.inProgress || match.inProgress.onlineMatchId || !isClubAdmin) return
     if (!match.inProgress.courtNumber) {
       showTournamentError('Tildel en bane til kampen i kampoversikten før du fortsetter den.')
       return
@@ -2824,6 +2837,10 @@ function App() {
     }
     match = latestMatch
     if (match.inProgress) {
+      if (match.inProgress.onlineMatchId) {
+        showTournamentError('Kampen spilles på nett og kan bare føres av deltakerne.')
+        return
+      }
       if (tournamentOverride) {
         const errorMessage = 'Kampen er allerede startet. Velg en annen kamp i turneringsoversikten.'
         showTournamentError(errorMessage)
@@ -2833,7 +2850,7 @@ function App() {
       restoreTournamentMatch(match)
       return
     }
-    if (tournament.matches.some((item) => item.inProgress && !item.inProgress.courtNumber)) {
+    if (tournament.matches.some((item) => item.inProgress && !item.inProgress.onlineMatchId && !item.inProgress.courtNumber)) {
       const errorMessage = 'Tildel bane til alle pågående kamper før du starter en ny kamp.'
       showTournamentError(errorMessage)
       if (tournamentOverride) setTournamentMatchMessage(errorMessage)
@@ -3148,6 +3165,7 @@ function App() {
           <div className="topbar-nav-group" aria-label="Klubb">
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}>Live</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'players' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'players' ? 'scoreboard' : 'players')}>Spillere</button>
+            {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'online' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'online' ? 'scoreboard' : 'online')}>Nettkamp</button>}
             {session && <button className="topbar-nav-link" type="button" aria-current={appSection === 'profile' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'profile' ? 'scoreboard' : 'profile')}>Min statistikk</button>}
           </div>
           {(session || !guestName) && <div className="topbar-nav-group" aria-label="Turnering og påmelding">
@@ -3166,7 +3184,9 @@ function App() {
       </header>
       {databaseMessage && <div className="database-message" role="status"><span>{databaseMessage}</span><button type="button" aria-label="Skjul varsel" onClick={() => setDatabaseMessage('')}>Lukk</button></div>}
 
-      {appSection === 'live' ? (
+      {appSection === 'online' && session ? (
+        <Online501 userId={session.user.id} boardColors={scoreboardColors.board} />
+      ) : appSection === 'live' ? (
         <LiveBoards canDelete={isClubAdmin} />
       ) : appSection === 'players' ? (
         <section className="player-directory-page">
@@ -3676,7 +3696,7 @@ function App() {
                   {gameMode === 'cricket' ? <div className="score-display cricket-score" aria-label={`${player.score} poeng`}>{player.score}<span>POENG</span></div> : <button className="score-display score-edit-button" type="button" disabled={winnerId !== null} aria-label={`Rett poengsummen til ${player.score} for ${player.name}`} onClick={() => editPlayerScore(player)}>{player.score}<span className="score-edit-cue">{player.scoreCorrected ? 'POENGSUM RETTET' : 'TRYKK PÅ POENGSUMMEN FOR Å RETTE'}</span></button>}
                   {gameMode === 'cricket' && <div className="cricket-mark-board" aria-label={`Cricket-felt for ${player.name}`}>{CRICKET_TARGETS.map((target) => {
                     const marks = player.cricketMarks?.[target] ?? 0
-                    return <div className="cricket-mark" key={target} aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong>{target === 25 ? 'BULL' : target}</strong><span>{[0, 1, 2].map((mark) => <i key={mark} className={mark < marks ? 'marked' : ''} />)}</span></div>
+                    return <div className={`cricket-mark${marks >= 3 ? ' is-closed' : ''}`} key={target} aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong>{target === 25 ? 'BULL' : target}</strong><span aria-hidden="true">{marks >= 3 ? '⊗' : marks === 2 ? '×' : marks === 1 ? '/' : '–'}</span></div>
                   })}</div>}
                   <div className="legs-progress" aria-label={`${playerLegsWon} av ${legsToWin} ${roundWordPlural}`}><div>{Array.from({ length: legsToWin }, (_, legIndex) => <span key={legIndex} className={legIndex < playerLegsWon ? 'leg-pip earned' : 'leg-pip'} />)}</div><span>{playerLegsWon} / {legsToWin} {roundWordPlural.toUpperCase()}</span></div>
                   {gameMode !== 'cricket' && showPlayerStats && <div className={`player-stats${gameMode === '501' ? ' has-fastest-checkout' : ''}`} aria-label={`3-pilssnitt ${stats.average3.toFixed(1)}, ${stats.tons} 100-plussrunder, ${stats.oneEighties} 180-ere${gameMode === '501' ? `, raskeste 501-utgang ${stats.fastestCheckoutDarts === null ? 'ikke registrert' : `${stats.fastestCheckoutDarts} piler`}` : ''}`}><div><strong>{stats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div><div><strong>{(stats.first9Average ?? 0).toFixed(1)}</strong><span title="Snitt for de første 9 pilene i hver legg">FØRSTE 9</span></div><div><strong>{stats.tons}</strong><span>100+</span></div><div><strong>{stats.tons140 ?? 0}</strong><span>140+</span></div><div><strong>{stats.oneEighties}</strong><span>180</span></div><div><strong>{stats.highestVisit}</strong><span>HØYESTE</span></div><div><strong>{stats.highestCheckout || '—'}</strong><span>HØYESTE UT</span></div>{gameMode === '501' && <div><strong>{stats.fastestCheckoutDarts ?? '—'}</strong><span title="Færrest piler brukt på en 501-legg">RASK 501</span></div>}</div>}
@@ -3724,9 +3744,21 @@ function App() {
               {gameMode === '501' && <button className="checkout-table-toggle" type="button" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)} aria-expanded={checkoutTableOpen} aria-controls="checkout-table" onClick={() => setCheckoutTableOpen((open) => !open)}><span aria-hidden="true">{checkoutTableOpen ? '−' : '+'}</span>{checkoutTableOpen ? 'Skjul utgangstabell' : 'Utgangstabell'}</button>}
               {gameMode === '501' && <section className="checkout-table" id="checkout-table" aria-label="Utgangstabell for 501 med dobbel ut" hidden={!checkoutTableOpen || Boolean(compactScoreboard && !tournamentOptionsOpen)}><div className="checkout-table-heading"><strong>501 · DOBBEL UT</strong><span>Utganger fra 2 til 170</span></div><div className="checkout-table-grid">{CHECKOUT_TABLE.map(({ score, route }) => <div className="checkout-table-row" key={score}><strong>{score}</strong><span>{route}</span></div>)}</div></section>}
               {gameMode !== 'cricket' && currentPlayer && currentPlayer.score <= 170 && <div className="checkout-hint" aria-live="polite"><div className="checkout-hint-copy"><span>UTGANGSFORSLAG</span><strong>{checkoutHint ?? 'Ingen utgang på tre piler'}</strong></div>{checkoutHint && <button className="checkout-apply" type="button" onClick={applyCheckoutSuggestion}>Bruk forslag</button>}</div>}
-              {gameMode === 'cricket' ? <p className="cricket-entry-note">Registrer treff på 15–20 og bull for hver pil. Trippel gir tre treff, dobbel bull gir to.</p> : <div className="entry-mode" role="group" aria-label="Registreringsmåte" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)}><button type="button" aria-pressed={entryMode === 'darts'} onClick={() => setEntryMode('darts')}>Velg piler</button><button type="button" aria-pressed={entryMode === 'total'} onClick={() => setEntryMode('total')}>Skriv totalsum</button></div>}
-              {entryMode === 'darts' || gameMode === 'cricket' ? <div className="dart-inputs">{darts.map((dart, index) => (
-                <label className="dart-input" key={index}><span>PIL {index + 1}</span><select aria-label={`Velg kast for pil ${index + 1}`} required value={dart} onChange={(event) => changeDart(index, event.target.value)}><option value="" disabled>Velg kast</option>{(gameMode === 'cricket' ? CRICKET_DART_OPTION_GROUPS : DART_OPTION_GROUPS).map((group) => <optgroup key={group.label} label={group.label}>{group.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>)}</select></label>
+              {gameMode === 'cricket' ? <div className="cricket-entry">
+                <p className="cricket-entry-note">Trykk S, D eller T på feltet du traff. Turen føres automatisk etter tre piler.</p>
+                <div className="cricket-darts" aria-label="Piler i denne turen" aria-live="polite">{darts.map((dart, index) => <div key={index}><span>PIL {index + 1}</span><strong>{dart === 'MISS' ? 'BOM' : dart === 'SB' ? 'S BULL' : dart === 'BULL' ? 'D BULL' : dart || '–'}</strong></div>)}</div>
+                <div className="cricket-targets" role="group" aria-label="Registrer Cricket-treff">
+                  {CRICKET_TARGETS.map((target) => <div className="cricket-target-row" key={target}>
+                    <strong>{target === 25 ? 'BULL' : target}</strong>
+                    {(['S', 'D', 'T'] as const).map((segment) => target === 25 && segment === 'T'
+                      ? <span className="cricket-no-triple" key={segment} aria-label="Bull har ikke trippel">–</span>
+                      : <button key={segment} type="button" aria-label={`${segment === 'S' ? 'Enkel' : segment === 'D' ? 'Dobbel' : 'Trippel'} ${target === 25 ? 'bull' : target}`} onClick={() => recordCricketDart(target === 25 ? segment === 'S' ? 'SB' : 'BULL' : `${segment}${target}`)}>{segment}</button>)}
+                  </div>)}
+                </div>
+                <div className="cricket-entry-actions"><button type="button" onClick={() => recordCricketDart('MISS')}>Bom</button><button type="button" disabled={!darts.some(Boolean)} onClick={undoCricketDart}>Angre siste pil</button></div>
+              </div> : <><div className="entry-mode" role="group" aria-label="Registreringsmåte" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)}><button type="button" aria-pressed={entryMode === 'darts'} onClick={() => setEntryMode('darts')}>Velg piler</button><button type="button" aria-pressed={entryMode === 'total'} onClick={() => setEntryMode('total')}>Skriv totalsum</button></div>
+              {entryMode === 'darts' ? <div className="dart-inputs">{darts.map((dart, index) => (
+                <label className="dart-input" key={index}><span>PIL {index + 1}</span><select aria-label={`Velg kast for pil ${index + 1}`} required value={dart} onChange={(event) => changeDart(index, event.target.value)}><option value="" disabled>Velg kast</option>{DART_OPTION_GROUPS.map((group) => <optgroup key={group.label} label={group.label}>{group.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</optgroup>)}</select></label>
               ))}<div className="visit-total"><span>TOTAL</span><strong>{darts.reduce((sum, value) => sum + (parseDartNotation(value)?.points ?? 0), 0)}</strong></div><button className="primary-button submit-score" type="submit">Før poeng <span aria-hidden="true">↗</span></button></div> : <div className="manual-score-entry">
                 <div className="manual-score-field">
                   <label htmlFor="manual-visit-total">TOTALSUM · 0–180</label>
@@ -3745,7 +3777,7 @@ function App() {
                 <label className="manual-darts-field" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)}><span>PILER BRUKT</span><select aria-label="Antall piler brukt" value={manualDartsThrown} onChange={(event) => { const dartsThrown = Number(event.target.value) as 1 | 2 | 3; setManualDartsThrown(dartsThrown); setManualVisitTotal(manualTotal, dartsThrown) }}><option value={1}>1 pil</option><option value={2}>2 piler</option><option value={3}>3 piler</option></select></label>
                 <label className="manual-double-toggle" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)}><input type="checkbox" checked={manualLastDartDouble} onChange={(event) => setManualLastDartDouble(event.target.checked)} /><span className="custom-check" aria-hidden="true" />Siste pil var dobbel</label>
                 <button className="primary-button submit-score" type="submit">Før poeng <span aria-hidden="true">↗</span></button>
-              </div>}
+              </div>}</>}
               {compactScoreboard && <button className="tournament-options-toggle" type="button" aria-expanded={tournamentOptionsOpen} onClick={() => setTournamentOptionsOpen((open) => !open)}>{tournamentOptionsOpen ? 'Skjul flere valg' : 'Flere valg'}{!tournamentOptionsOpen && (entryMode === 'darts' || manualBust || manualDartsThrown !== 3 || manualLastDartDouble) && <span> · {[entryMode === 'darts' ? 'enkeltpiler' : '', manualBust ? 'bust' : '', manualDartsThrown !== 3 ? `${manualDartsThrown} ${manualDartsThrown === 1 ? 'pil' : 'piler'}` : '', manualLastDartDouble ? 'dobbel' : ''].filter(Boolean).join(' · ')}</span>}</button>}
               <div className="entry-bottom" hidden={Boolean(compactScoreboard && !tournamentOptionsOpen)}>
                 <button className="undo-visit-button" type="button" disabled={!history.length} onClick={undoVisit}><span aria-hidden="true">↶</span> Angre siste visit</button>

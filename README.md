@@ -3,9 +3,12 @@ see# Steinkjer DART-X
 Norsk poengtavle for 501, Cricket, 121-utgang og Steins 5-kamp med stålpiler. Spill individuelt med én til fire spillere, eller dobbel i 2 mot 2. Lagkamerater deler poengsum og Cricket-felt og kaster annenhver tur. Steins 5-kamp spilles av to spillere gjennom Superscore, Double Machine, Litt her og litt der, Utgangenes konge og Bullworker; resultatet lagres i kamparkivet med poengfordeling per spill. Etter at den nye spilltypen er lagt til, kjør `supabase/schema.sql` på nytt i Supabase for å oppdatere tillatte spilltyper. Velg bane 1–5; banevalget huskes på mini-PC-en og lagres med kampresultatet. Avsluttede kamper finnes i et søkbart kamparkiv med spillerstatistikk og registrerte turer. Velg best av 3, 5, 7 eller 9 legger for 501, Cricket og 121, og registrer kastene enkeltvis eller som en totalsum. Trykk på poengsummen for å rette den; bruk Angre for å rulle tilbake en retting eller et kast. Steinkjer DART-X håndterer bust og dobbel ut, viser legg- og kampresultater og kan installeres som en nettapp.
 
 Se [brukerveiledningen for Steins 5-kamp](./docs/brukerveiledning-steins-5-kamp.md) for oppsett, poengregler og forklaring av alle fem spillene.
+Se [brukerveiledningen for nettkamp](./docs/brukerveiledning-nettkamp.md) for trening og turnering på nett når funksjonen er aktivert.
 
 På startsiden velger du spill på dartskiven og trykker **Fortsett** for å sette opp kampen. Du kan gå tilbake til spillvalget fra oppsettet. Innlogging, gjestespill og klubbinformasjon ligger nedenfor startsiden for besøkende som ikke er logget inn.
 Appens sider bruker svart og gull fra klubblogoen, mens spillerkortene på poengtavlen beholder fargene sine.
+
+I Cricket registrerer du hver pil ved å trykke S, D eller T på riktig felt, eller **Bom**. Turen føres automatisk etter tre piler. Bruk **Angre siste pil** før turen er fullført, eller **Angre** for å angre en ført tur. Bull har enkel og dobbel, men ingen trippel.
 
 Innloggede kan velge egne bakgrunns- og tekstfarger under **Min statistikk → Farger på poengtavlen**. Spillerkortfargene følger spillerprofilen i trening og turnering når kontoen er knyttet til en spiller. Andre innloggede som viser poengtavlen kan se disse fargene. Tavlefargene følger kontoen som er innlogget på enheten. Gjestespill bruker standardfargene. Kjør det oppdaterte `supabase/schema.sql` før funksjonen tas i bruk.
 
@@ -25,6 +28,8 @@ npm run dev -- --host 0.0.0.0
 ```
 
 Åpne adressen Vite viser. For mobil må telefon og datamaskin være på samme Wi-Fi; åpne datamaskinens lokale IPv4-adresse med porten Vite viser.
+
+Nett-501 krever `supabase/online_501.sql` installert etter det vanlige skjemaet. `tests/online_501.sql` og `tests/online_501_tournament.sql` er databasetester som bare skal kjøres mot et isolert testprosjekt.
 
 ## Produksjonsbygg
 

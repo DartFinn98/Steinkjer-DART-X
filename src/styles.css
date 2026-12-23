@@ -770,12 +770,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .score-display { margin: 20px 0 16px; font-family: var(--mono); font-size: 76px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; }
 .cricket-score { display: flex; align-items: baseline; gap: 10px; }
 .cricket-score > span { color: var(--muted); font: 10px var(--mono); letter-spacing: 1px; }
-.cricket-mark-board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: -4px 0 14px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.cricket-mark { min-width: 0; display: grid; justify-items: center; gap: 7px; }
-.cricket-mark strong { color: var(--muted); font: 700 10px var(--mono); }
-.cricket-mark > span { height: 15px; display: flex; align-items: center; gap: 4px; }
-.cricket-mark i { width: 2px; height: 12px; background: var(--line); transform: rotate(32deg); }
-.cricket-mark i.marked { background: var(--green); }
+.cricket-mark-board { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: -4px 0 14px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cricket-mark { min-width: 0; display: grid; justify-items: center; gap: 5px; }
+.cricket-mark strong { color: var(--muted); font: 700 11px var(--mono); }
+.cricket-mark > span { width: 100%; min-height: 34px; display: grid; place-items: center; border: 1px solid var(--line); color: var(--green); font: 700 25px/1 var(--mono); }
+.cricket-mark.is-closed > span { border-color: var(--green); }
 .score-edit-button { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .score-edit-button:disabled { cursor: default; opacity: 1; }
 .score-edit-cue { margin-top: 6px; color: var(--muted); font: 9px var(--mono); letter-spacing: .8px; }
@@ -830,6 +829,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .entry-mode button { min-height: 33px; padding: 0 12px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
 .entry-mode button[aria-pressed="true"] { border-color: var(--green); background: var(--green); color: white; }
 .cricket-entry-note { margin: -2px 0 13px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.cricket-darts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.cricket-darts > div { min-width: 0; display: grid; gap: 5px; padding: 9px; border: 1px solid var(--line); text-align: center; }
+.cricket-darts span { color: var(--muted); font: 10px var(--mono); }
+.cricket-darts strong { font: 700 17px var(--mono); }
+.cricket-targets { display: grid; gap: 5px; }
+.cricket-target-row { display: grid; grid-template-columns: minmax(48px, .7fr) repeat(3, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.cricket-target-row > strong { display: grid; place-items: center; border: 1px solid var(--line); color: var(--ink); font: 700 16px var(--mono); }
+.cricket-target-row button, .cricket-entry-actions button { min-height: 44px; border: 1px solid var(--line); background: transparent; color: var(--green); font: 700 17px var(--mono); cursor: pointer; }
+.cricket-target-row button:hover, .cricket-entry-actions button:hover:not(:disabled) { background: var(--green); color: var(--paper); }
+.cricket-no-triple { display: grid; place-items: center; color: var(--muted); }
+.cricket-entry-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.cricket-entry-actions button { font-size: 13px; }
+.cricket-entry-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .dart-inputs { display: grid; grid-template-columns: repeat(3, minmax(74px, 1fr)) minmax(76px, .9fr) auto; gap: 9px; align-items: end; }
 .dart-input { display: grid; gap: 7px; }
 .dart-input > span, .visit-total > span { font: 10px var(--mono); letter-spacing: 1px; }
@@ -1240,7 +1252,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
   color: var(--player-text);
 }
 .site-themed .player-card.has-custom-colors :is(.player-name-wrap h2, .player-number, .player-team-tag, .score-display, .score-edit-cue, .legs-progress > span, .player-stats strong, .player-stats span, .player-card-bottom, .last-visit, .cricket-mark strong, .cricket-score > span) { color: var(--player-text); }
-.site-themed .player-card.has-custom-colors .cricket-mark i.marked { background: var(--player-text); }
+.site-themed .player-card.has-custom-colors .cricket-mark > span { color: var(--player-text); }
 .site-themed.scoreboard-custom {
   --paper: var(--board-background);
   --ink: var(--board-text);
@@ -1268,6 +1280,41 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .scoreboard-custom .topbar .topbar-nav-link[aria-current="page"] { background: var(--board-text); color: var(--board-background); }
 .scoreboard-custom .tournament-scoreboard .player-card:not(.has-custom-colors) { --green: #ffdf73; --orange: #eac859; }
 .scoreboard-custom .tournament-legs-score { background: var(--board-text); color: var(--board-background); }
+.online-page { max-width: 1000px; display: grid; gap: 16px; margin: 0 auto; padding: 40px 0; }
+.online-heading h1 { margin: 0; font-family: var(--serif); font-size: clamp(48px, 8vw, 78px); font-weight: 500; }
+.online-heading p:not(.eyebrow), .online-panel p { color: var(--muted); line-height: 1.5; }
+.online-panel { min-width: 0; padding: 20px; border: 1px solid var(--line); background: #1a1a17; }
+.online-page.is-custom .online-panel { background: var(--online-board-background); color: var(--online-board-text); border-color: var(--online-board-text); }
+.online-page.is-custom .online-panel p { color: inherit; }
+.online-page.is-custom .online-panel :is(button, select, input:not([type="checkbox"])) { color: var(--online-board-text); border-color: var(--online-board-text); background: var(--online-board-background); }
+.online-page.is-custom .online-match-list span { color: inherit; }
+.online-page.is-custom :is(.online-match-list button[aria-pressed="true"], .online-actions button[aria-pressed="true"]) { outline: 2px solid var(--online-board-text); outline-offset: -3px; }
+.online-panel h2 { margin: 0 0 16px; font-size: 20px; }
+.online-invite { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.online-invite label, .online-entry > label:not(:has(input[type="checkbox"])) { display: grid; gap: 6px; flex: 1 1 150px; font-size: 13px; }
+.online-panel select, .online-panel input:not([type="checkbox"]) { width: 100%; min-height: 44px; padding: 8px; }
+.online-match-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.online-match-list button { width: 100%; min-height: 52px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid var(--line); background: transparent; text-align: left; cursor: pointer; }
+.online-match-list button[aria-pressed="true"], .online-actions button[aria-pressed="true"] { border-color: #ffe397; background: #40351b; }
+.online-match-list span { color: var(--muted); font-size: 12px; }
+.online-scoreboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.online-score-card { min-width: 0; display: grid; gap: 8px; padding: 16px; border: 1px solid #718678; background: #193128; }
+.online-score-card:nth-child(2) { border-color: #60778c; background: #152536; }
+.online-score-card.is-active { outline: 3px solid #ffe397; outline-offset: -3px; }
+.online-score-card h3 { overflow-wrap: anywhere; margin: 0; font-size: 15px; }
+.online-score-card strong { font: 700 clamp(38px, 8vw, 68px)/1 var(--mono); }
+.online-score-card span { font-size: 12px; }
+.online-entry { display: grid; gap: 10px; max-width: 440px; margin-top: 20px; }
+.online-entry h2, .online-entry p { margin: 0; }
+.online-entry input[type="checkbox"] { width: 20px; height: 20px; vertical-align: middle; }
+.online-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.online-actions button, .online-panel > button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.online-error { margin: 0; color: #ffb5a2; }
+@media (max-width: 480px) {
+  .online-page { padding-top: 24px; }
+  .online-panel { padding: 14px; }
+  .online-score-card { padding: 10px; }
+}
 .scoreboard-custom .tournament-legs-score :is(span, i) { color: var(--board-background); }
 .site-themed.scoreboard-custom .score-edit-dialog { border-color: var(--board-text); background: var(--board-background); color: var(--board-text); }
 .site-themed.scoreboard-custom .score-edit-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { border-color: var(--board-text); background: var(--board-background); color: var(--board-text); }

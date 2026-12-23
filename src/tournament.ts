@@ -351,7 +351,7 @@ export function getTournamentMatchCourtNumber(tournament: ClubTournament, match:
 }
 
 export function getAvailableTournamentMatchCourt(tournament: ClubTournament, match: TournamentMatch): 1 | 2 | 3 | 4 | 5 | null {
-  const activeMatches = tournament.matches.filter((candidate) => candidate.inProgress)
+  const activeMatches = tournament.matches.filter((candidate) => candidate.inProgress && !candidate.inProgress.onlineMatchId)
   if (activeMatches.some((candidate) => !candidate.inProgress?.courtNumber)) return null
   const occupied = new Set(activeMatches.map((candidate) => candidate.inProgress?.courtNumber))
   const preferred = getTournamentMatchCourtNumber(tournament, match)
@@ -379,7 +379,7 @@ export function getBusyTournamentSignupIds(tournament: ClubTournament): Set<stri
 }
 
 export function getAvailableTournamentMatchesForCourt(tournament: ClubTournament, court: 1 | 2 | 3 | 4 | 5): TournamentMatch[] {
-  const activeMatches = tournament.matches.filter((match) => match.inProgress)
+  const activeMatches = tournament.matches.filter((match) => match.inProgress && !match.inProgress.onlineMatchId)
   if (activeMatches.some((match) => !match.inProgress?.courtNumber || match.inProgress.courtNumber === court)) return []
   const busy = getBusyTournamentSignupIds(tournament)
   const available = new Set(tournament.participants
