@@ -4,7 +4,7 @@ const GAMES: { id: GameMode; label: string; shortLabel: string; description: str
   { id: '501', label: '501', shortLabel: '501', description: 'Klassisk dartspill. Først til null med dobbel ut.', players: '1–4 spillere', position: 'top-left' },
   { id: 'cricket', label: 'Cricket', shortLabel: 'CRICKET', description: 'Lukk feltene fra 15 til 20 og bull.', players: '2–4 spillere', position: 'top-right' },
   { id: '121', label: '121 utgang', shortLabel: '121', description: 'Start på 121 og avslutt med en dobbel.', players: '1–4 spillere', position: 'right' },
-  { id: 'stein5kamp', label: 'Steins 5-kamp', shortLabel: '5-KAMP', description: 'Fem dartspill og én sammenlagt vinner.', players: '2 spillere', position: 'bottom' },
+  { id: 'stein5kamp', label: 'Steins 5-kamp', shortLabel: '5-KAMP', description: 'Fem dartspill og én sammenlagt vinner.', players: '2–4 spillere', position: 'bottom' },
   { id: 'steinkjerduell', label: 'Steinkjer-duellen', shortLabel: 'DUELLEN', description: 'Ni piler mot din egen dobbelutfordring.', players: '2 spillere', position: 'left' },
 ]
 

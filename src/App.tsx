@@ -14,6 +14,7 @@ import { getSeasonRanking } from './seasonRanking'
 import type { SeasonRanking } from './seasonRanking'
 import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
+import { leadingPlayerIndexes } from './stein5kamp'
 import { SteinkjerDuel } from './SteinkjerDuel'
 import type { DuelScore } from './duel'
 import { GameSelection } from './GameSelection'
@@ -1596,7 +1597,11 @@ function App() {
     cancelCoinFlip()
     setGameMode(mode)
     setMessage('')
-    if (mode === 'stein5kamp' || mode === 'steinkjerduell') {
+    if (mode === 'stein5kamp') {
+      setTeamMode(false)
+      if (playerCount < 2) setPlayerCount(2)
+    }
+    if (mode === 'steinkjerduell') {
       setTeamMode(false)
       setPlayerCount(2)
       setRosterSlot((slot) => Math.min(slot, 1))
@@ -2120,18 +2125,18 @@ function App() {
   }
 
   async function saveStein5KampResult(result: Stein5KampResult) {
-    const highScore = Math.max(...result.totals)
-    const isDraw = result.totals[0] === result.totals[1]
+    const leaders = leadingPlayerIndexes(result.totals)
+    const winnerIndex = leaders.length === 1 ? leaders[0] : null
     const match = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       playedAt: new Date().toISOString(),
-      winnerName: isDraw ? 'Uavgjort' : players[result.totals[0] > result.totals[1] ? 0 : 1].name,
+      winnerName: winnerIndex === null ? 'Uavgjort' : players[winnerIndex].name,
       courtNumber,
       gameMode: 'stein5kamp' as const,
-      players: players.slice(0, 2).map((player, index) => ({
+      players: players.map((player, index) => ({
         name: player.name,
         score: result.totals[index],
-        legsWon: !isDraw && result.totals[index] === highScore ? 1 : 0,
+        legsWon: index === winnerIndex ? 1 : 0,
         average3: 0,
         pointsScored: 0,
         dartsThrown: 0,
@@ -3608,15 +3613,15 @@ function App() {
             <p className="eyebrow">KAMPROM / 01</p>
             <h1 className={specialGame ? 'title-long' : undefined}>{gameMode === 'cricket' ? 'Cricket' : gameMode === 'stein5kamp' ? 'Steins 5-kamp' : gameMode === 'steinkjerduell' ? 'Steinkjer-duellen' : gameMode}<span className="title-period">.</span></h1>
             <p className="intro">{gameMode === 'cricket' ? 'Lukk feltene fra 15 til 20 og bull før motstanderen.' : gameMode === '121' ? 'Start på 121 poeng. Avslutt med en dobbel.' : gameMode === 'stein5kamp' ? 'Konkurrer i fem dartspill. Høyest sammenlagt poengsum vinner.' : gameMode === 'steinkjerduell' ? 'Ni piler, din egen dobbel og en sjanse til å slå ditt forrige resultat.' : 'Følg poengene. Se hvem som leder.'}</p>
-            <div className="rules-line"><span>{gameMode === 'cricket' ? '15–20 + BULL' : gameMode === 'stein5kamp' ? 'FEM SPILL' : gameMode === 'steinkjerduell' ? '9 PILER' : gameMode}</span><i /> {gameMode === 'cricket' ? 'TRE TREFF LUKKER' : specialGame ? 'TO SPILLERE' : 'DOBBEL UT'} <i /> {gameMode === 'cricket' ? 'FLERE POENG VINNER' : gameMode === 'stein5kamp' ? 'HØYEST SUM VINNER' : gameMode === 'steinkjerduell' ? 'PERSONLIG UTFORDRING' : 'FØRST TIL NULL'}</div>
+            <div className="rules-line"><span>{gameMode === 'cricket' ? '15–20 + BULL' : gameMode === 'stein5kamp' ? 'FEM SPILL' : gameMode === 'steinkjerduell' ? '9 PILER' : gameMode}</span><i /> {gameMode === 'cricket' ? 'TRE TREFF LUKKER' : gameMode === 'stein5kamp' ? '2–4 SPILLERE' : gameMode === 'steinkjerduell' ? 'TO SPILLERE' : 'DOBBEL UT'} <i /> {gameMode === 'cricket' ? 'FLERE POENG VINNER' : gameMode === 'stein5kamp' ? 'HØYEST SUM VINNER' : gameMode === 'steinkjerduell' ? 'PERSONLIG UTFORDRING' : 'FØRST TIL NULL'}</div>
           </div>
           <form className="setup-panel" onSubmit={beginGame}>
             <div className="panel-heading"><div><p className="eyebrow">NY KAMP</p><h2>Hvem spiller?</h2></div><span className="panel-index">01 — 02</span></div>
-            {specialGame
-              ? <p className="five-setup-note">{gameMode === 'stein5kamp' ? 'Steins 5-kamp spilles av to spillere gjennom fem poengspill.' : 'To spillere får hver sin automatiske dobbelutfordring.'}</p>
+            {gameMode === 'steinkjerduell'
+              ? <p className="five-setup-note">To spillere får hver sin automatiske dobbelutfordring.</p>
               : <fieldset className="player-count">
               <legend>ANTALL SPILLERE</legend>
-              <div className="count-options">{[1, 2, 3, 4].filter((count) => gameMode !== 'cricket' || count > 1).map((count) => <button key={count} type="button" disabled={teamMode && count !== 4} aria-pressed={playerCount === count} className={playerCount === count ? 'count-option selected' : 'count-option'} onClick={() => { cancelCoinFlip(); setPlayerCount(count); setRosterSlot((slot) => Math.min(slot, count - 1)); setCoinResult(null); setCoinStarterIndex(null) }}>{count}</button>)}</div>
+              <div className="count-options">{[1, 2, 3, 4].filter((count) => (gameMode !== 'cricket' && gameMode !== 'stein5kamp') || count > 1).map((count) => <button key={count} type="button" disabled={teamMode && count !== 4} aria-pressed={playerCount === count} className={playerCount === count ? 'count-option selected' : 'count-option'} onClick={() => { cancelCoinFlip(); setPlayerCount(count); setRosterSlot((slot) => Math.min(slot, count - 1)); setCoinResult(null); setCoinStarterIndex(null) }}>{count}</button>)}</div>
             </fieldset>}
             {!specialGame && <label className="manual-double-toggle team-mode-toggle"><input type="checkbox" checked={teamMode} onChange={(event) => { const enabled = event.target.checked; cancelCoinFlip(); if (enabled) teamPreviousPlayerCount.current = playerCount; const nextPlayerCount = enabled ? 4 : teamPreviousPlayerCount.current; setTeamMode(enabled); setPlayerCount(nextPlayerCount); setPlayerNames((current) => Array.from({ length: nextPlayerCount }, (_, index) => current[index] ?? '')); setRosterSlot((slot) => Math.min(slot, nextPlayerCount - 1)); setCoinResult(null); setCoinStarterIndex(null) }} /><span className="custom-check" aria-hidden="true" />Spill dobler · 2 mot 2</label>}
             <fieldset className="match-format game-mode-format">
@@ -3685,7 +3690,7 @@ function App() {
       ) : gameMode === 'stein5kamp' && gamePhase === 'playing' ? (
         <Stein5KampGame
           key={players.map((player) => player.id).join('-')}
-          players={[players[0]?.name ?? 'Spiller 1', players[1]?.name ?? 'Spiller 2']}
+          players={players.map((player) => player.name)}
           onExit={newGame}
           onFinish={saveStein5KampResult}
         />

@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { leadingPlayerIndexes } from './stein5kamp'
 
 export type Stein5KampScores = [number, number, number, number, number]
 export type Stein5KampResult = {
-  totals: [number, number]
-  gameScores: [Stein5KampScores, Stein5KampScores]
+  totals: number[]
+  gameScores: Stein5KampScores[]
 }
 
 type SectorEntry = { triple: string; double: string; single: string }
@@ -181,27 +182,24 @@ function NumberField({ value, label, caption, max, disabled = false, onChange }:
 }
 
 type Props = {
-  players: [string, string]
+  players: string[]
   onFinish: (result: Stein5KampResult) => Promise<void>
   onExit: () => void
 }
 
 export function Stein5KampGame({ players, onFinish, onExit }: Props) {
-  const [entries, setEntries] = useState<[PlayerEntries, PlayerEntries]>([emptyPlayerEntries(), emptyPlayerEntries()])
+  const [entries, setEntries] = useState<PlayerEntries[]>(() => players.map(() => emptyPlayerEntries()))
   const [activeGame, setActiveGame] = useState(0)
   const [finished, setFinished] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
-  const evaluations = entries.map(evaluatePlayer) as [GameEvaluation, GameEvaluation]
-  const totals: [number, number] = [
-    evaluations[0].scores.reduce((sum, score) => sum + score, 0),
-    evaluations[1].scores.reduce((sum, score) => sum + score, 0),
-  ]
+  const evaluations = entries.map(evaluatePlayer)
+  const totals = evaluations.map((evaluation) => evaluation.scores.reduce((sum, score) => sum + score, 0))
   const allComplete = evaluations.every((evaluation) => evaluation.complete)
 
   function updatePlayer(index: number, update: (current: PlayerEntries) => PlayerEntries) {
     setEntries((current) => {
-      const next = [...current] as [PlayerEntries, PlayerEntries]
+      const next = [...current]
       next[index] = update(current[index])
       return next
     })
@@ -213,7 +211,7 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
     setSaving(true)
     setMessage('')
     try {
-      await onFinish({ totals, gameScores: [evaluations[0].scores, evaluations[1].scores] })
+      await onFinish({ totals, gameScores: evaluations.map((evaluation) => evaluation.scores) })
       setFinished(true)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Resultatet kunne ikke lagres. Prøv igjen.')
@@ -351,7 +349,8 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
     </div>
   }
 
-  const leadingPlayer = totals[0] === totals[1] ? null : totals[0] > totals[1] ? 0 : 1
+  const leaders = leadingPlayerIndexes(totals)
+  const leadingPlayer = leaders.length === 1 ? leaders[0] : null
 
   return <section className="five-kamp-page">
     <header className="five-kamp-heading">
@@ -371,10 +370,10 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
         key={name}
         onClick={() => setActiveGame(index)}
         type="button"
-      ><span>{String(index + 1).padStart(2, '0')}</span>{name}<strong>{evaluations[0].scores[index]}–{evaluations[1].scores[index]}</strong></button>)}
+      ><span>{String(index + 1).padStart(2, '0')}</span>{name}<strong>{evaluations.map((evaluation) => evaluation.scores[index]).join('–')}</strong></button>)}
     </nav>
     <section className="five-game-panel" aria-labelledby="five-game-title">
-      <header className="five-game-panel-heading"><div><p className="eyebrow">SPILL {activeGame + 1} AV 5</p><h2 id="five-game-title">{GAME_NAMES[activeGame]}</h2><p>{GAME_DESCRIPTIONS[activeGame]}</p></div><strong>{evaluations[0].scores[activeGame]} – {evaluations[1].scores[activeGame]} <span>POENG</span></strong></header>
+      <header className="five-game-panel-heading"><div><p className="eyebrow">SPILL {activeGame + 1} AV 5</p><h2 id="five-game-title">{GAME_NAMES[activeGame]}</h2><p>{GAME_DESCRIPTIONS[activeGame]}</p></div><strong>{evaluations.map((evaluation) => evaluation.scores[activeGame]).join(' – ')} <span>POENG</span></strong></header>
       {evaluations.some((evaluation) => evaluation.errors.length > 0) && <p className="five-error" role="alert">{evaluations.flatMap((evaluation, index) => evaluation.errors.map((error) => `${players[index]}: ${error}`)).join(' ')}</p>}
       <div className="five-player-columns">
         {players.map((player, index) => <section className="five-player-entry" key={index} aria-label={`Registrering for ${player}`}>

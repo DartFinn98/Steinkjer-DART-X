@@ -1,11 +1,11 @@
 # Brukerveiledning: Steins 5-kamp
 
-Steins 5-kamp er en poengkamp for to spillere. Begge spillerne fører poeng i de samme fem spillene. Poengene summeres, og spilleren med høyest totalsum vinner. Ved lik totalsum ender kampen uavgjort.
+Steins 5-kamp er en poengkamp for to til fire spillere. Alle spillerne fører poeng i de samme fem spillene. Poengene summeres, og spilleren med høyest totalsum vinner. Hvis flere deler høyeste totalsum, ender kampen uavgjort.
 
 ## Start en kamp
 
 1. Åpne kampoppsettet og velg **Steins 5-kamp** som spilltype.
-2. Appen setter automatisk opp to spillere. Velg eller skriv inn navnene deres.
+2. Velg to, tre eller fire spillere, og velg eller skriv inn navnene deres.
 3. Start kampen. Du trenger ikke å velge hvem som begynner med bullkast i denne spilltypen.
 4. Bruk spillfanene eller **Neste spill** og **Forrige spill** for å gå mellom de fem spillene.
 
