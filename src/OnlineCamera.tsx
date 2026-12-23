@@ -391,12 +391,24 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     transform: `scale(${zoom / 100})`,
   }
 
-  return <section className="online-camera" aria-label="Kamera i nettkamp">
-    <div className="online-camera-heading"><div><h2>Kamera og mikrofon</h2><p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p></div>
+  return <section className={`online-camera${enabled ? ' is-enabled' : ''}`} aria-label="Kamera i nettkamp">
+    <div className="online-camera-heading"><div><h2>Kamera og mikrofon</h2>{!enabled && <p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p>}</div>
       {enabled ? <button type="button" onClick={stop}>Slå av kamera</button> : <button type="button" onClick={() => setEnabled(true)}>Slå på kamera</button>}
     </div>
     {error && <p className="online-error" role="alert">{error}</p>}
-    {enabled && <><p role="status">{status}</p><button className="online-microphone-button" type="button" disabled={!localStream || microphoneBusy} aria-pressed={microphoneOn} onClick={() => void toggleMicrophone()}>{microphoneBusy ? 'Klargjør mikrofon …' : microphoneOn ? 'Slå av mikrofon' : 'Slå på mikrofon'}</button>
+    {enabled && <>
+    <div className={`online-camera-videos${activeCamera !== 'both' ? ' is-single' : ''}`}>
+      <div hidden={activeCamera === 'opponent'}><h3>Ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} /></div></div>
+      <div hidden={activeCamera === 'mine'}><h3>Motstanderens kamera{activeCamera === 'opponent' ? ' · motstanderens tur' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} /></div>{!remoteStream && <p>Venter på video …</p>}</div>
+    </div>
+    <p className="online-camera-status" role="status">{status}</p>
+    {audioBlocked && <button className="online-microphone-button" type="button" onClick={enableAudio}>Aktiver lyd fra motstander</button>}
+    <audio ref={remoteAudio} autoPlay aria-label="Lyd fra motstander" />
+    <details className="online-camera-settings">
+    <summary>Kamera- og lydinnstillinger</summary>
+    <div className="online-camera-settings-content">
+    <p>Bare spillerne i kampen kan se og høre hverandre. Mikrofonen er av til du slår den på.</p>
+    <button className="online-microphone-button" type="button" disabled={!localStream || microphoneBusy} aria-pressed={microphoneOn} onClick={() => void toggleMicrophone()}>{microphoneBusy ? 'Klargjør mikrofon …' : microphoneOn ? 'Slå av mikrofon' : 'Slå på mikrofon'}</button>
     {cameras.length > 0 && <div className="online-camera-selection">
       <label>Velg kamera
         <select value={cameraId} disabled={!localStream} onChange={(event) => changeCamera(event.target.value)}>
@@ -408,8 +420,6 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       {activeCameraId && <p>Aktivt kamera: {cameras.find((camera) => camera.deviceId === activeCameraId)?.label || 'Kamera'}</p>}
       <p>Ved kamerabytte kobles videoen til på nytt, og mikrofonen slås av.</p>
     </div>}
-    {audioBlocked && <button className="online-microphone-button" type="button" onClick={enableAudio}>Aktiver lyd fra motstander</button>}
-    <audio ref={remoteAudio} autoPlay aria-label="Lyd fra motstander" />
     <details className="online-camera-adjustments">
       <summary>Juster bildet</summary>
       <p>Justeringene gjelder bare det du ser på denne enheten.</p>
@@ -426,9 +436,8 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
       </div>
       <button type="button" onClick={() => { setBrightness(100); setContrast(100); setZoom(100) }}>Tilbakestill bildet</button>
     </details>
-    <div className={`online-camera-videos${activeCamera !== 'both' ? ' is-single' : ''}`}>
-      <div hidden={activeCamera === 'opponent'}><h3>Ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} /></div></div>
-      <div hidden={activeCamera === 'mine'}><h3>Motstanderens kamera{activeCamera === 'opponent' ? ' · motstanderens tur' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} /></div>{!remoteStream && <p>Venter på video …</p>}</div>
-    </div></>}
+    </div>
+    </details>
+    </>}
   </section>
 }

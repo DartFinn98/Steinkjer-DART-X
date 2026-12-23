@@ -26,7 +26,7 @@ Når kameraet er slått på, kan du velge et annet tilkoblet kamera under **Velg
 
 Visningen bytter automatisk til kameraet til spilleren som har tur. Pek kameraet mot dartskiven. Den andre spilleren ser den nye visningen når stillingen er oppdatert.
 
-Under **Juster bildet** kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
+Kamerabildet følger med øverst mens du blar i kampen. Under **Kamera- og lydinnstillinger** finner du mikrofon, kameravalg og **Juster bildet**. Der kan du endre lysstyrke, kontrast og digital zoom. Justeringene gjelder begge kamerabildene på din egen skjerm, ikke videoen motstanderen mottar. Bruk **Tilbakestill bildet** for å gå tilbake til normal visning.
 
 Video og lyd er bare for kampens to deltakere og vises ikke i Live-oversikten. Bruk en oppdatert nettleser og en HTTPS-forbindelse. Dersom dere ikke får forbindelse, kontroller kamera- og mikrofontillatelser og internettforbindelsen.
 
@@ -45,7 +45,10 @@ En pågående nettkamp kan ikke fortsettes på den vanlige turneringstavlen. Beg
 - **Ingen kamp å invitere til:** Kontroller at turneringen er trukket, at begge har bekreftet riktig påmelding og er markert som klare, og at kampen ikke allerede pågår.
 - **Forbindelsen forsvant:** Behold nettkampsiden åpen og vent på oppdatering. Hvis appen ikke vet om en tur ble lagret, kan du sende den samme turen på nytt uten å føre den dobbelt. Hvis du har lukket eller lastet siden på nytt, må dere kontrollere stillingen før du eventuelt fører turen på nytt.
 - **Kampen må stoppes:** En av deltakerne kan velge **Avbryt nettkampen**. En avbrutt turneringskamp åpnes for ny start uten resultat.
+- **Fjerne en tidligere kamp:** Velg **Fjern fra listen** ved en ferdig, avbrutt eller avslått kamp. Den fjernes bare fra din liste; motstanderens liste og lagrede resultater beholdes.
 
 For å aktivere nettkamper under Live må `supabase/online_501_live.sql` installeres etter `supabase/online_501.sql`.
 
 Kamera krever også `supabase/online_501_camera.sql`, Edge Function `online-camera-ice` og en Cloudflare TURN-nøkkel lagret som Supabase-hemmelighetene `TURN_KEY_ID` og `TURN_KEY_API_TOKEN`. Bruk private Realtime-kanaler. TURN-forbruk over leverandørens gratisgrense kan medføre kostnader; gratisgrensen er ikke en automatisk kostnadsgrense.
+
+For å fjerne tidligere kamper fra egen liste må `supabase/online_501_hidden.sql` installeres etter `supabase/online_501.sql`.

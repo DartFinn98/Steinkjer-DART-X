@@ -77,9 +77,10 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const refresh = useCallback(async () => {
     if (!supabase) throw new Error('Supabase er ikke konfigurert.')
     const sequence = ++requestSequence.current
-    const [directory, games, signups, candidates, colors] = await Promise.all([
+    const [directory, games, hidden, signups, candidates, colors] = await Promise.all([
       supabase.rpc('online_501_players'),
       supabase.from('online_501_matches').select('*').order('created_at', { ascending: false }),
+      supabase.from('online_501_hidden_matches').select('match_id'),
       supabase.rpc('online_501_my_tournament_signups'),
       supabase.rpc('online_501_tournament_candidates'),
       supabase.rpc('online_501_player_colors'),
@@ -87,6 +88,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     if (!mounted.current || sequence !== requestSequence.current) return
     if (directory.error) throw directory.error
     if (games.error) throw games.error
+    if (hidden.error) throw hidden.error
     if (signups.error) throw signups.error
     if (candidates.error) throw candidates.error
     if (colors.error) throw colors.error
@@ -95,7 +97,8 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     setTournamentCandidates((candidates.data ?? []) as TournamentCandidate[])
     setPlayerColors((colors.data ?? []) as PlayerColor[])
     setMatches((current) => {
-      const received = (games.data ?? []) as OnlineMatch[]
+      const hiddenIds = new Set((hidden.data ?? []).map((item: { match_id: string }) => item.match_id))
+      const received = ((games.data ?? []) as OnlineMatch[]).filter((game) => !hiddenIds.has(game.id))
       return received.map((game) => {
         const existing = current.find((item) => item.id === game.id)
         return existing && existing.revision > game.revision ? existing : game
@@ -245,7 +248,11 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     </section>
     <section className="online-panel">
       <h2>Dine nettkamper</h2>
-      {matches.length === 0 ? <p>Ingen invitasjoner eller kamper ennå.</p> : <ul className="online-match-list">{matches.map((item) => <li key={item.id}><button type="button" disabled={busy || pendingVisit !== null} aria-pressed={selectedId === item.id} onClick={() => { setSelectedId(item.id); editTotal('') }}><strong>{item.player_one_name} – {item.player_two_name}</strong><span>{item.tournament_event_date ? 'Turnering · ' : 'Trening · '}{item.status === 'pending' ? item.invited_by !== userId ? 'Invitasjon til deg' : 'Venter på svar' : item.status === 'finished' ? 'Ferdig' : item.status === 'declined' ? 'Avslått' : item.status === 'cancelled' ? 'Avbrutt' : item.status === 'awaiting_confirmation' ? 'Venter på bekreftelse' : 'Pågår'} · Best av {item.best_of_legs}</span></button></li>)}</ul>}
+      {matches.length === 0 ? <p>Ingen invitasjoner eller kamper ennå.</p> : <ul className="online-match-list">{matches.map((item) => <li key={item.id} className="online-match-list-item"><button type="button" disabled={busy || pendingVisit !== null} aria-pressed={selectedId === item.id} onClick={() => { setSelectedId(item.id); editTotal('') }}><strong>{item.player_one_name} – {item.player_two_name}</strong><span>{item.tournament_event_date ? 'Turnering · ' : 'Trening · '}{item.status === 'pending' ? item.invited_by !== userId ? 'Invitasjon til deg' : 'Venter på svar' : item.status === 'finished' ? 'Ferdig' : item.status === 'declined' ? 'Avslått' : item.status === 'cancelled' ? 'Avbrutt' : item.status === 'awaiting_confirmation' ? 'Venter på bekreftelse' : 'Pågår'} · Best av {item.best_of_legs}</span></button>{['finished', 'cancelled', 'declined'].includes(item.status) && <button className="online-hide-match" type="button" disabled={busy || pendingVisit !== null} aria-label={`Fjern ${item.player_one_name} mot ${item.player_two_name} fra min liste`} onClick={() => {
+        if (window.confirm('Fjerne kampen fra din liste? Motstanderen og resultater påvirkes ikke.')) {
+          void act('online_501_hide_match', { target_match_id: item.id }, () => setMatches((current) => current.filter((match) => match.id !== item.id)))
+        }
+      }}>Fjern fra listen</button>}</li>)}</ul>}
     </section>
     {tournamentSignups.length > 0 && <section className="online-panel">
       <h2>Påmelding til netturnering</h2>
@@ -280,7 +287,15 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
       {pendingVisit && <div role="status"><p>Turen kan allerede være lagret. Vent på oppdatering eller send den samme turen på nytt.</p><button type="button" disabled={busy} onClick={() => void act('online_501_throw', pendingVisit, clearVisit, clearPendingVisit)}>Send samme tur på nytt</button></div>}
       {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date ? 'turneringskamp' : 'treningskamp'}. Når kampen starter, vises navn og stilling offentlig under Live.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
         : game.status === 'declined' || game.status === 'cancelled' ? <p>{game.status === 'declined' ? 'Invitasjonen ble avslått.' : 'Kampen ble avbrutt.'}</p>
-          : <><div className="online-scoreboard tournament-scoreboard">{([1, 2] as const).map((number) => {
+          : <>{['active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <OnlineCamera
+              key={game.id}
+              matchId={game.id}
+              userId={userId}
+              opponentId={game.player_one === userId ? game.player_two : game.player_one}
+              initiator={game.player_one === userId}
+              activeCamera={game.status === 'active' ? game.current_player === userId ? 'mine' : 'opponent' : 'both'}
+            />}
+            <div className="online-scoreboard tournament-scoreboard">{([1, 2] as const).map((number) => {
             const id = number === 1 ? game.player_one : game.player_two
             const name = number === 1 ? game.player_one_name : game.player_two_name
             const score = number === 1 ? game.player_one_score : game.player_two_score
@@ -329,14 +344,6 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
                 </form>
                   : <p className="online-waiting" role="status">Venter på {game.current_player === game.player_one ? game.player_one_name : game.player_two_name}.</p>}
             </div>
-            {['active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <OnlineCamera
-              key={game.id}
-              matchId={game.id}
-              userId={userId}
-              opponentId={game.player_one === userId ? game.player_two : game.player_one}
-              initiator={game.player_one === userId}
-              activeCamera={game.status === 'active' ? game.current_player === userId ? 'mine' : 'opponent' : 'both'}
-            />}
             {game.previous_state && lastVisit?.player === userId && !game.player_one_bull_vote && !game.player_two_bull_vote && <button type="button" disabled={busy} onClick={() => void act('online_501_undo', { match_id: game.id, expected_revision: game.revision })}>Angre min siste tur</button>}
           </>}
       {['pending', 'active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <button type="button" disabled={busy} onClick={() => {
