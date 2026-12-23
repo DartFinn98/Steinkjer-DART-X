@@ -442,7 +442,7 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     })
   }
 
-  const videoStyle = {
+  const localVideoStyle = {
     filter: `brightness(${brightness}%) contrast(${contrast}%)`,
     transform: `scale(${zoom / 100})`,
   }
@@ -456,14 +456,14 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     </div>
     {error && <p className="online-error" role="alert">{error}</p>}
     <div className={`online-camera-videos${initiator ? '' : ' is-reversed'}`}>
-      <div className={`online-camera-feed${activeCamera === 'mine' ? ' is-turn' : ''}`}><h3>{initiator ? playerOneName : playerTwoName} · ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={videoStyle} />{!enabled && <p className="online-camera-placeholder">Ditt kamera er av</p>}</div></div>
-      <div className={`online-camera-feed${activeCamera === 'opponent' ? ' is-turn' : ''}`}><h3>{initiator ? playerTwoName : playerOneName}{activeCamera === 'opponent' ? ' · kaster' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" style={videoStyle} />{!remoteStream && <p className="online-camera-placeholder">{enabled ? 'Venter på video …' : 'Slå på kamera for å koble til'}</p>}</div></div>
+      <div className={`online-camera-feed${activeCamera === 'mine' ? ' is-turn' : ''}`}><h3>{initiator ? playerOneName : playerTwoName} · ditt kamera{activeCamera === 'mine' ? ' · din tur' : ''}</h3><div className="online-camera-frame"><video ref={localVideo} autoPlay muted playsInline aria-label="Ditt kamera" style={localVideoStyle} />{!enabled && <p className="online-camera-placeholder">Ditt kamera er av</p>}</div></div>
+      <div className={`online-camera-feed${activeCamera === 'opponent' ? ' is-turn' : ''}`}><h3>{initiator ? playerTwoName : playerOneName}{activeCamera === 'opponent' ? ' · kaster' : ''}</h3><div className="online-camera-frame"><video ref={remoteVideo} autoPlay muted playsInline aria-label="Motstanderens kamera" />{!remoteStream && <p className="online-camera-placeholder">{enabled ? 'Venter på video …' : 'Slå på kamera for å koble til'}</p>}</div></div>
     </div>
     <p className="online-camera-status" role="status">{enabled ? `Kameraforbindelse: ${status || 'Klargjør kamera …'}` : 'Kamera er av.'}</p>
     {enabled && <>
     {miniVisible && <div className={`online-camera-mini${initiator ? '' : ' is-reversed'}`} aria-hidden="true">
-      <div><span>{initiator ? playerOneName : playerTwoName}</span><video ref={miniLocalVideo} autoPlay muted playsInline style={videoStyle} /></div>
-      <div><span>{initiator ? playerTwoName : playerOneName}</span><video ref={miniRemoteVideo} autoPlay muted playsInline style={videoStyle} /></div>
+      <div><span>{initiator ? playerOneName : playerTwoName}</span><video ref={miniLocalVideo} autoPlay muted playsInline style={localVideoStyle} /></div>
+      <div><span>{initiator ? playerTwoName : playerOneName}</span><video ref={miniRemoteVideo} autoPlay muted playsInline /></div>
     </div>}
     {audioBlocked && <button className="online-microphone-button" type="button" onClick={enableAudio}>Aktiver lyd fra motstander</button>}
     <audio ref={remoteAudio} autoPlay aria-label="Lyd fra motstander" />
@@ -494,7 +494,7 @@ export function OnlineCamera({ matchId, userId, opponentId, initiator, activeCam
     </div>
     <details className="online-camera-adjustments">
       <summary>Juster bildet</summary>
-      <p>Justeringene gjelder bare det du ser på denne enheten.</p>
+      <p>Justeringene gjelder bare ditt eget kamera på denne enheten.</p>
       <div className="online-camera-sliders">
         <label>Lysstyrke: {brightness} %
           <input type="range" min="50" max="150" step="5" value={brightness} onChange={(event) => setBrightness(Number(event.target.value))} />
