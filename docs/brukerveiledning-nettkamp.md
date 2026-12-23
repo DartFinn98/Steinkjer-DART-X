@@ -4,6 +4,8 @@ Begge trenger en bekreftet konto, hver sin dartskive og internett. Kamera er ikk
 
 En rød prikk ved **Nettkamp** i menyen varsler om ubesvarte invitasjoner. Menyen sjekker automatisk etter nye invitasjoner.
 
+Pågående nettkamper vises med spillernavn og stilling under **Live**, også for besøkende som ikke er innlogget. Invitasjoner og kontoopplysninger vises ikke.
+
 ## Treningskamp
 
 1. Logg inn og åpne **Nettkamp** på begge enhetene.
@@ -29,3 +31,5 @@ En pågående nettkamp kan ikke fortsettes på den vanlige turneringstavlen. Beg
 - **Ingen kamp å invitere til:** Kontroller at turneringen er trukket, at begge har bekreftet riktig påmelding og er markert som klare, og at kampen ikke allerede pågår.
 - **Forbindelsen forsvant:** Behold nettkampsiden åpen og vent på oppdatering. Hvis appen ikke vet om en tur ble lagret, kan du sende den samme turen på nytt uten å føre den dobbelt. Hvis du har lukket eller lastet siden på nytt, må dere kontrollere stillingen før du eventuelt fører turen på nytt.
 - **Kampen må stoppes:** En av deltakerne kan velge **Avbryt nettkampen**. En avbrutt turneringskamp åpnes for ny start uten resultat.
+
+For å aktivere nettkamper under Live må `supabase/online_501_live.sql` installeres etter `supabase/online_501.sql`.

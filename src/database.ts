@@ -70,6 +70,35 @@ export type LiveBoard = {
   updatedAt: string
 }
 
+export type OnlineLiveBoard = {
+  id: string
+  bestOfLegs: number
+  legNumber: number
+  activeIndex: number
+  finished: boolean
+  bullOff: boolean
+  players: LiveBoardPlayer[]
+}
+
+export async function loadOnlineLiveBoards(): Promise<OnlineLiveBoard[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.rpc('online_501_live_matches')
+  if (error) throw error
+  return (data as {
+    match_id: string; best_of_legs: number; leg_number: number; active_index: number; finished: boolean; bull_off: boolean
+    player_one_name: string; player_two_name: string; player_one_score: number; player_two_score: number
+    player_one_legs: number; player_two_legs: number; player_one_average: number; player_two_average: number
+    player_one_last_visit: string | null; player_two_last_visit: string | null
+  }[]).map((match) => ({
+    id: match.match_id, bestOfLegs: match.best_of_legs, legNumber: match.leg_number,
+    activeIndex: match.active_index, finished: match.finished, bullOff: match.bull_off,
+    players: [
+      { name: match.player_one_name, score: match.player_one_score, legs: match.player_one_legs, average: Number(match.player_one_average), lastVisit: match.player_one_last_visit ?? '' },
+      { name: match.player_two_name, score: match.player_two_score, legs: match.player_two_legs, average: Number(match.player_two_average), lastVisit: match.player_two_last_visit ?? '' },
+    ],
+  }))
+}
+
 export async function publishLiveBoard(courtNumber: number, board: Omit<LiveBoard, 'courtNumber' | 'updatedAt'>, tournament?: { eventDate: string; matchId: string; progressId: string }) {
   if (!supabase) return
   if (tournament) {

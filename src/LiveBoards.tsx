@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deleteLiveBoard, loadLiveBoards } from './database'
-import type { LiveBoard } from './database'
+import { deleteLiveBoard, loadLiveBoards, loadOnlineLiveBoards } from './database'
+import type { LiveBoard, OnlineLiveBoard } from './database'
 
 export function LiveBoards({ compact = false, canDelete = false }: { compact?: boolean; canDelete?: boolean }) {
   const [boards, setBoards] = useState<LiveBoard[]>([])
+  const [onlineBoards, setOnlineBoards] = useState<OnlineLiveBoard[]>([])
+  const [onlineLoadError, setOnlineLoadError] = useState(false)
   const [deletingCourt, setDeletingCourt] = useState<number | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -19,12 +21,14 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
     if (manual) setRefreshing(true)
 
     try {
-      const next = await loadLiveBoards()
+      const [next, online] = await Promise.allSettled([loadLiveBoards(), loadOnlineLiveBoards()])
       if (isMounted.current) {
-        setBoards(next)
+        if (next.status === 'fulfilled') setBoards(next.value)
+        if (online.status === 'fulfilled') setOnlineBoards(online.value)
         setLoaded(true)
         setLastUpdated(new Date())
-        setLoadError(false)
+        setLoadError(next.status === 'rejected')
+        setOnlineLoadError(online.status === 'rejected')
       }
     } catch {
       if (isMounted.current) {
@@ -69,15 +73,16 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
         {loadError
           ? <p className="live-boards-error" role="alert">Kunne ikke oppdatere oversikten. Kontroller tilkoblingen.</p>
           : <p className="live-boards-updated">
-            {!loaded ? 'Henter kamper …' : `${boards.length} ${boards.length === 1 ? 'kamp' : 'kamper'} · Oppdatert ${lastUpdated ? new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(lastUpdated) : 'nå'}`}
+            {!loaded ? 'Henter kamper …' : `${boards.length + onlineBoards.length} ${boards.length + onlineBoards.length === 1 ? 'kamp' : 'kamper'} · Oppdatert ${lastUpdated ? new Intl.DateTimeFormat('nb-NO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(lastUpdated) : 'nå'}`}
           </p>}
         {!compact && <button className="live-refresh-button" type="button" onClick={() => void refresh(true)} disabled={refreshing}>
           <span aria-hidden="true">↻</span> {refreshing ? 'Oppdaterer …' : 'Oppdater'}
         </button>}
       </div>
     </div>
-    {loaded && !loadError && boards.length === 0 && compact ? <p className="live-empty">Ingen kamper pågår akkurat nå.</p> : null}
-    {loaded && !loadError && boards.length === 0 && !compact && <p className="live-empty">Ingen kamper pågår akkurat nå. Oversikten oppdateres automatisk.</p>}
+    {onlineLoadError && <p className="live-boards-error" role="alert">Kunne ikke oppdatere nettkamper i liveoversikten.</p>}
+    {loaded && !loadError && !onlineLoadError && boards.length + onlineBoards.length === 0 && compact ? <p className="live-empty">Ingen kamper pågår akkurat nå.</p> : null}
+    {loaded && !loadError && !onlineLoadError && boards.length + onlineBoards.length === 0 && !compact && <p className="live-empty">Ingen kamper pågår akkurat nå. Oversikten oppdateres automatisk.</p>}
     {deleteError && <p className="live-boards-error" role="alert">{deleteError}</p>}
     <div className="live-board-grid">
       {boards.map((board) => <article className="live-board" key={board.courtNumber}>
@@ -97,6 +102,20 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
         </ul>
         {board.finished && <p className="live-finished">Kampen er ferdig</p>}
         {canDelete && <button className="live-delete-button" type="button" disabled={deletingCourt !== null} onClick={() => void removeBoard(board)}>{deletingCourt === board.courtNumber ? 'Sletter …' : `Slett live-kamp på bane ${board.courtNumber}`}</button>}
+      </article>)}
+      {onlineBoards.map((board) => <article className="live-board" key={`online-${board.id}`}>
+        <header><strong>NETTKAMP</strong><span>501 · BEST AV {board.bestOfLegs} · LEGG {board.legNumber}</span></header>
+        <ul>{board.players.map((player, index) => {
+          const active = !board.finished && index === board.activeIndex
+          return <li key={index} className={active ? 'is-active' : undefined}>
+            <span className="live-player-name">{active && <i aria-label="Kaster nå">▶</i>}{player.name}</span>
+            <span className="live-player-legs" aria-label="Vunnet legg">{player.legs}</span>
+            <strong className="live-player-score">{player.score}</strong>
+            <small>Snitt {player.average.toFixed(1)}{player.lastVisit && <> · Siste <span className={Number(player.lastVisit) >= 100 ? 'ton-highlight' : undefined}>{player.lastVisit}</span></>}</small>
+          </li>
+        })}</ul>
+        {board.bullOff && <p className="live-finished">Kaster mot bull for å avgjøre leggen</p>}
+        {board.finished && <p className="live-finished">Venter på bekreftelse av resultatet</p>}
       </article>)}
     </div>
   </section>

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { parseVisitTotal, previewVisit } from './scoreEntry'
 import type { ColorPair } from './scoreboardColors'
+import { summarizePlayer } from './stats'
 import { supabase } from './supabase'
 
 type OnlinePlayer = { user_id: string; display_name: string }
 type TournamentSignup = { signup_id: string; event_date: string; player_name: string; confirmed: boolean }
 type TournamentCandidate = { event_date: string; match_id: string; player_one_name: string; player_two_name: string; best_of_legs: number }
 type PlayerColor = { user_id: string; player_background: string; player_text: string }
-type OnlineVisit = { submissionId: string; player: string; total: number; bust: boolean; checkout: boolean }
+type OnlineVisit = { submissionId: string; player: string; total: number; dartsThrown: number; legNumber: number; bust: boolean; checkout: boolean }
 type PendingVisit = {
   match_id: string
   expected_revision: number
@@ -218,8 +219,9 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     ? { '--online-board-background': boardColors.background, '--online-board-text': boardColors.text } as CSSProperties
     : undefined
 
-  return <section className={`online-page${boardColors ? ' is-custom' : ''}`} style={boardStyle}>
-    <div className="online-heading"><p className="eyebrow">SPILL SAMMEN PÅ NETT</p><h1>Nettkamp<span className="title-period">.</span></h1><p>Inviter en spiller til 501. Begge må være innlogget, og hver spiller fører bare sin egen tur.</p></div>
+  return <section className={`online-page${boardColors ? ' is-custom' : ''}${game ? ' has-selected-match' : ''}`} style={boardStyle}>
+    {!game && <>
+    <div className="online-heading"><p className="eyebrow">SPILL SAMMEN PÅ NETT</p><h1>Nettkamp<span className="title-period">.</span></h1><p>Inviter en spiller til 501. Begge må være innlogget, og hver spiller fører bare sin egen tur. Pågående kamper vises med navn og stilling under Live, også for besøkende.</p></div>
     <details className="online-panel">
       <summary>Slik spiller dere på nett</summary>
       <ol>
@@ -264,25 +266,68 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
           </button>
         </li>)}</ul>}
     </section>}
-    {game && <section className="online-panel" aria-label="Valgt nettkamp">
+    </>}
+    {game && <>
+    <div className="online-match-heading">
+      <div><p className="eyebrow">NETTKAMP / {game.tournament_event_date ? 'TURNERING' : 'TRENING'} / BEST AV {game.best_of_legs}</p><h1>501<span className="title-period">.</span></h1></div>
+      <div className="tournament-legs-score" aria-label={`Legg ${game.player_one_legs} mot ${game.player_two_legs}`}><span>LEGG</span><strong>{game.player_one_legs} <i>–</i> {game.player_two_legs}</strong></div>
+      <button type="button" className="online-back-button" disabled={busy || pendingVisit !== null} onClick={() => { setSelectedId(''); clearVisit(); setError('') }}>← Tilbake til nettkamper</button>
+    </div>
+    {error && <p className="online-error" role="alert">{error}</p>}
+    {refreshError && <p className="online-error" role="alert">{refreshError}</p>}
+    <section className="online-panel online-match-panel" aria-label="Valgt nettkamp">
       {pendingVisit && <div role="status"><p>Turen kan allerede være lagret. Vent på oppdatering eller send den samme turen på nytt.</p><button type="button" disabled={busy} onClick={() => void act('online_501_throw', pendingVisit, clearVisit, clearPendingVisit)}>Send samme tur på nytt</button></div>}
-      {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date ? 'turneringskamp' : 'treningskamp'}.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
+      {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date ? 'turneringskamp' : 'treningskamp'}. Når kampen starter, vises navn og stilling offentlig under Live.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
         : game.status === 'declined' || game.status === 'cancelled' ? <p>{game.status === 'declined' ? 'Invitasjonen ble avslått.' : 'Kampen ble avbrutt.'}</p>
-          : <><div className="online-scoreboard">{([1, 2] as const).map((number) => {
+          : <><div className="online-scoreboard tournament-scoreboard">{([1, 2] as const).map((number) => {
             const id = number === 1 ? game.player_one : game.player_two
             const name = number === 1 ? game.player_one_name : game.player_two_name
             const score = number === 1 ? game.player_one_score : game.player_two_score
             const legs = number === 1 ? game.player_one_legs : game.player_two_legs
             const dartsUsed = number === 1 ? game.player_one_darts : game.player_two_darts
             const colors = playerColors.find((item) => item.user_id === id)
-            const playerStyle = colors ? { backgroundColor: colors.player_background, color: colors.player_text, borderColor: colors.player_text } : undefined
-            return <article className={`online-score-card${game.status === 'active' && game.current_player === id ? ' is-active' : ''}`} key={id} style={playerStyle}><h3>{name}{id === userId ? ' · deg' : ''}{game.status === 'active' && game.current_player === id ? ' · kaster' : ''}</h3><strong>{score}</strong><span>{legs} legg · {dartsUsed} av 42 piler</span></article>
-          })}</div>
+            const playerStyle = colors ? { '--player-background': colors.player_background, '--player-text': colors.player_text } as CSSProperties : undefined
+            const visits = game.visits.filter((visit) => visit.player === id)
+            const stats = summarizePlayer({ id, name, score, visits: visits.map((visit) => ({ ...visit, darts: null })) }, legs)
+            const legNumber = game.player_one_legs + game.player_two_legs + (game.status === 'finished' || game.status === 'awaiting_confirmation' ? 0 : 1)
+            const playerLastVisit = visits.filter((visit) => visit.legNumber === legNumber).at(-1)
+            const legsToWin = Math.floor(game.best_of_legs / 2) + 1
+            const active = game.status === 'active' && game.current_player === id
+            return <article className={`player-card online-score-card${active ? ' is-active' : ''}${colors ? ' has-custom-colors' : ''}`} key={id} style={playerStyle}>
+              <div className="player-card-top"><div className="player-name-wrap"><span className="player-number">{String(number).padStart(2, '0')}</span><h2>{name}{id === userId ? ' · deg' : ''}</h2></div>{active && <span className="turn-tag">{id === userId ? 'DIN TUR' : 'KASTER'}</span>}</div>
+              <div className="score-display" aria-label={`${score} poeng`}>{score}</div>
+              <div className="legs-progress" aria-label={`${legs} av ${legsToWin} legg`}><div>{Array.from({ length: legsToWin }, (_, index) => <span key={index} className={index < legs ? 'leg-pip earned' : 'leg-pip'} />)}</div><span>{legs} / {legsToWin} LEGG</span></div>
+              <div className="player-stats">
+                <div><strong>{stats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div>
+                <div><strong>{(stats.first9Average ?? 0).toFixed(1)}</strong><span>FØRSTE 9</span></div>
+                <div><strong>{stats.tons}</strong><span>100+</span></div>
+                <div><strong>{stats.tons140 ?? 0}</strong><span>140+</span></div>
+                <div><strong>{stats.oneEighties}</strong><span>180</span></div>
+                <div><strong>{stats.highestVisit}</strong><span>HØYESTE</span></div>
+                <div><strong>{stats.highestCheckout || '—'}</strong><span>HØYESTE UT</span></div>
+                <div><strong>{stats.fastestCheckoutDarts ?? '—'}</strong><span>RASK 501</span></div>
+              </div>
+              <div className="player-card-bottom"><span>{dartsUsed} PILER</span><span className="last-visit">SISTE TUR: <strong>{playerLastVisit ? playerLastVisit.bust ? 'BUST' : `${playerLastVisit.total}${playerLastVisit.checkout ? ' · UTGANG' : ''}` : '—'}</strong></span></div>
+            </article>
+          })}
             {game.status === 'finished' ? <p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant kampen.</p>
               : game.status === 'awaiting_confirmation' ? <div><p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant. Sluttresultatet må bekreftes av motstanderen før det lagres i turneringen.</p>{game.winner !== userId && <button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_confirm_result', { match_id: game.id, expected_revision: game.revision })}>Bekreft sluttresultatet</button>}</div>
               : game.status === 'bull_off' ? <div><p>Begge har brukt 42 piler. Kast mot bull og velg hvem som kom nærmest. Begge må velge samme spiller.</p><div className="online-actions">{([game.player_one, game.player_two]).map((id) => <button key={id} type="button" disabled={busy} aria-pressed={(userId === game.player_one ? game.player_one_bull_vote : game.player_two_bull_vote) === id} onClick={() => void act('online_501_bull_vote', { match_id: game.id, expected_revision: game.revision, selected_winner: id })}>{id === game.player_one ? game.player_one_name : game.player_two_name}</button>)}</div></div>
-                : pendingVisit ? null : game.current_player === userId ? <form className="online-entry" onSubmit={submitVisit}><h2>Din tur</h2><label>Totalsum<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" required /></label><p>{ownScore === undefined ? '' : previewVisit(total, ownScore, bust)}</p><label>Piler brukt<select disabled={busy} value={selectedDarts} onChange={(event) => setDarts(Number(event.target.value))}>{[1, 2, 3].filter((count) => count <= maxDarts).map((count) => <option key={count} value={count}>{count}</option>)}</select></label><label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label><label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label><button className="primary-button" type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button></form>
-                  : <p role="status">Venter på {game.current_player === game.player_one ? game.player_one_name : game.player_two_name}.</p>}
+                : pendingVisit ? null : game.current_player === userId ? <form className="online-entry" onSubmit={submitVisit}>
+                  <p className="eyebrow">REGISTRER POENG</p><h2>Din tur</h2>
+                  <label>Totalsum · 0–180<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" required /></label>
+                  <p aria-live="polite">{ownScore === undefined ? '' : previewVisit(total, ownScore, bust)}</p>
+                  <button className="primary-button" type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button>
+                  <div className="online-keypad" role="group" aria-label="Talltastatur for poeng">
+                    {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => <button key={digit} type="button" disabled={busy} onClick={() => editTotal(`${total}${digit}`)}>{digit}</button>)}
+                    <button type="button" disabled={busy} onClick={() => editTotal('')}>Tøm</button><button type="button" disabled={busy} onClick={() => editTotal(`${total}0`)}>0</button><button type="button" disabled={busy} aria-label="Slett siste siffer" onClick={() => editTotal(total.slice(0, -1))}>⌫</button>
+                  </div>
+                  <label>Piler brukt<select disabled={busy} value={selectedDarts} onChange={(event) => setDarts(Number(event.target.value))}>{[1, 2, 3].filter((count) => count <= maxDarts).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
+                  <label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label>
+                  <label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label>
+                </form>
+                  : <p className="online-waiting" role="status">Venter på {game.current_player === game.player_one ? game.player_one_name : game.player_two_name}.</p>}
+            </div>
             {game.previous_state && lastVisit?.player === userId && !game.player_one_bull_vote && !game.player_two_bull_vote && <button type="button" disabled={busy} onClick={() => void act('online_501_undo', { match_id: game.id, expected_revision: game.revision })}>Angre min siste tur</button>}
           </>}
       {['pending', 'active', 'bull_off', 'awaiting_confirmation'].includes(game.status) && <button type="button" disabled={busy} onClick={() => {
@@ -290,6 +335,6 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
           void act('online_501_cancel', { match_id: game.id, expected_revision: game.revision })
         }
       }}>Avbryt nettkampen</button>}
-    </section>}
+    </section></>}
   </section>
 }
