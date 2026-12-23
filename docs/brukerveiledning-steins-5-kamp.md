@@ -13,6 +13,8 @@ Steins 5-kamp er en poengkamp for to til fire spillere. Alle spillerne fører po
 
 Før resultatet for hver spiller i spillerens egen kolonne. Appen regner ut poengsummene fortløpende. Feltene ber om antall treff eller rundesum, ikke plasseringen til hver enkelt pil. Fyll ut alle nødvendige felt i de fem spillene for å kunne lagre kampen. Hvis en spiller går ut i Utgangenes konge, blir de resterende rundene i det forsøket automatisk hoppet over. Du kan gå tilbake og rette registreringer før du lagrer.
 
+Trykk Enter når alle feltene i en tur er fylt ut for å gå til neste spiller. Etter siste spiller går markøren til første spiller i neste runde. Mellomrom setter 0 i det aktuelle feltet. Når den siste runden er ferdig, velger du neste spill selv.
+
 ### 1. Superscore
 
 Hver spiller registrerer rundesummen for sju runder, med tre piler per runde.

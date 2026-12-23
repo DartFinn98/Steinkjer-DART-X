@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { leadingPlayerIndexes } from './stein5kamp'
+import type { KeyboardEvent } from 'react'
+import { leadingPlayerIndexes, nextFiveKampTurn } from './stein5kamp'
 
 export type Stein5KampScores = [number, number, number, number, number]
 export type Stein5KampResult = {
@@ -174,6 +175,12 @@ function NumberField({ value, label, caption, max, disabled = false, onChange }:
       max={max}
       min="0"
       onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          onChange('0')
+        }
+      }}
       step="1"
       type="number"
       value={value}
@@ -193,6 +200,7 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
   const [finished, setFinished] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [turnNotice, setTurnNotice] = useState<{ game: number; text: string } | null>(null)
   const evaluations = entries.map(evaluatePlayer)
   const totals = evaluations.map((evaluation) => evaluation.scores.reduce((sum, score) => sum + score, 0))
   const allComplete = evaluations.every((evaluation) => evaluation.complete)
@@ -203,6 +211,47 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
       next[index] = update(current[index])
       return next
     })
+    setMessage('')
+    setTurnNotice(null)
+  }
+
+  function handleTurnKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Enter' || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return
+    if (!(event.target instanceof HTMLInputElement)) return
+    const row = event.target.closest('.five-round-row')
+    const player = event.target.closest('.five-player-entry')
+    if (!row || !player) return
+    event.preventDefault()
+    setTurnNotice(null)
+
+    const inputs = Array.from(row.querySelectorAll<HTMLInputElement>('input:not(:disabled)'))
+    const invalid = inputs.find((input) => input.value.trim() === '' || !input.validity.valid)
+    if (invalid) {
+      setMessage('Fyll ut alle feltene i turen med gyldige tall før du går videre.')
+      invalid.focus()
+      return
+    }
+    if ((activeGame === 2 || activeGame === 4) && inputs.reduce((sum, input) => sum + Number(input.value), 0) > 3) {
+      setMessage('Maksimalt 3 treff per runde. Rett antall treff før du går videre.')
+      inputs[0]?.focus()
+      return
+    }
+
+    const columns = Array.from(event.currentTarget.querySelectorAll('.five-player-entry'))
+    const rows = columns.map((column) => Array.from(column.querySelectorAll('.five-round-row')))
+    const playerIndex = columns.indexOf(player)
+    const roundIndex = rows[playerIndex]?.indexOf(row) ?? -1
+    if (playerIndex < 0 || roundIndex < 0) return
+    const next = nextFiveKampTurn(rows.map((playerRows) => playerRows.map((playerRow) => Boolean(playerRow.querySelector('input:not(:disabled)')))), playerIndex, roundIndex)
+    if (!next) {
+      setMessage('')
+      setTurnNotice({ game: activeGame, text: 'Ingen flere turer i dette spillet. Velg neste spill eller avslutt 5-kampen.' })
+      return
+    }
+    const nextInputs = Array.from(rows[next.player][next.round].querySelectorAll<HTMLInputElement>('input:not(:disabled)'))
+    const target = nextInputs.find((input) => input.value.trim() === '') ?? nextInputs[0]
+    target?.focus()
+    target?.select()
     setMessage('')
   }
 
@@ -375,7 +424,9 @@ export function Stein5KampGame({ players, onFinish, onExit }: Props) {
     <section className="five-game-panel" aria-labelledby="five-game-title">
       <header className="five-game-panel-heading"><div><p className="eyebrow">SPILL {activeGame + 1} AV 5</p><h2 id="five-game-title">{GAME_NAMES[activeGame]}</h2><p>{GAME_DESCRIPTIONS[activeGame]}</p></div><strong>{evaluations.map((evaluation) => evaluation.scores[activeGame]).join(' – ')} <span>POENG</span></strong></header>
       {evaluations.some((evaluation) => evaluation.errors.length > 0) && <p className="five-error" role="alert">{evaluations.flatMap((evaluation, index) => evaluation.errors.map((error) => `${players[index]}: ${error}`)).join(' ')}</p>}
-      <div className="five-player-columns">
+      <p className="five-hint">Trykk Enter når turen er fylt ut for å gå til neste spiller. Mellomrom setter 0 i feltet.</p>
+      {turnNotice?.game === activeGame && <p className="five-hint" role="status">{turnNotice.text}</p>}
+      <div className="five-player-columns" onKeyDown={handleTurnKeyDown}>
         {players.map((player, index) => <section className="five-player-entry" key={index} aria-label={`Registrering for ${player}`}>
           <h3>{player}</h3>
           {renderGameFields(index)}
