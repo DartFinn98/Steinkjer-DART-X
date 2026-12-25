@@ -1510,6 +1510,89 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 @page { size: A4 landscape; margin: 10mm; }
+.five-start-order { min-width: 0; margin: 20px 0 0; padding: 14px; border: 1px solid var(--line); }
+.five-start-order legend { padding: 0 6px; color: var(--muted); font: 10px var(--mono); letter-spacing: 1px; }
+.five-start-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.five-start-options button { min-height: 44px; }
+.five-start-order p { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.five-start-detail { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
+.five-start-detail label { font-size: 13px; font-weight: 700; }
+.five-start-detail select { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.five-start-detail p { margin: 0; }
+.five-wheel-layout { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 16px; }
+.five-wheel-area { position: relative; width: min(100%, 220px); margin: 0 auto; padding-top: 12px; }
+.five-wheel-pointer { position: absolute; z-index: 1; top: 0; left: 50%; width: 0; height: 0; border-top: 25px solid #fff0a5; border-right: 12px solid transparent; border-left: 12px solid transparent; transform: translateX(-50%); }
+.five-wheel { position: relative; width: 100%; aspect-ratio: 1; border: 4px solid #e8bd54; border-radius: 50%; box-shadow: 0 0 18px #b7892855; }
+.five-wheel.is-spinning { transition: transform 2.4s cubic-bezier(.15, .75, .2, 1); }
+.five-wheel span { position: absolute; max-width: 40%; overflow: hidden; padding: 3px 5px; border-radius: 4px; background: #10100edb; color: #fff3cc; font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -50%); }
+.five-wheel > strong { position: absolute; top: 50%; left: 50%; display: grid; width: 23%; aspect-ratio: 1; place-items: center; border: 2px solid #e8bd54; border-radius: 50%; background: #11110f; color: #f2ce67; font-size: 13px; transform: translate(-50%, -50%); }
+.five-wheel-controls { min-width: 0; }
+.five-wheel-controls .primary-button { min-height: 44px; }
+.five-wheel-controls .text-button { display: flex; }
+.five-wheel-controls ol { margin: 8px 0 0; padding-left: 24px; color: var(--ink); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .five-wheel-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .five-wheel.is-spinning { transition: none; }
+}
+
+.cricket-scoreboard .game-heading { margin-bottom: 20px; }
+.cricket-scoreboard .game-heading h1 { font-size: clamp(42px, 6vw, 66px); }
+.cricket-scoreboard .player-card { padding: 18px; border-radius: 8px; }
+.site-themed .cricket-scoreboard .player-card:not(.has-custom-colors) {
+  --ink: #fffaf0;
+  --muted: #d7cdb5;
+  --green: #f2ce67;
+  --orange: #f2ce67;
+  --line: #6d5b36;
+  background: linear-gradient(150deg, #262219, #151512);
+  color: var(--ink);
+}
+.cricket-scoreboard .player-card.is-active { border-color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+.cricket-scoreboard .player-card-top { flex-wrap: wrap; align-items: flex-start; }
+.cricket-scoreboard .player-name-wrap h2 { overflow: visible; font-size: clamp(17px, 2vw, 25px); white-space: normal; overflow-wrap: anywhere; }
+.cricket-scoreboard .turn-tag, .cricket-scoreboard .winner-tag { font-weight: 800; }
+.cricket-scoreboard .cricket-score { margin: 18px 0 14px; font-size: clamp(46px, 5vw, 66px); font-weight: 700; }
+.cricket-scoreboard .cricket-mark-board { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0 0 16px; padding: 0; }
+.cricket-scoreboard .cricket-mark { min-height: 40px; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.cricket-scoreboard .cricket-mark:last-child { border-bottom: 0; }
+.cricket-scoreboard .cricket-mark strong { justify-self: start; color: var(--ink); font-size: 15px; }
+.cricket-scoreboard .cricket-mark > span { min-height: 0; border: 0; font-size: 27px; }
+.cricket-scoreboard .cricket-mark small { justify-self: end; color: var(--green); font: 700 9px var(--mono); }
+.cricket-scoreboard .legs-progress { margin: 0 0 12px; }
+.cricket-scoreboard .score-entry { min-width: 0; padding: 18px; border-radius: 8px; }
+.cricket-scoreboard .entry-title h2 { overflow-wrap: anywhere; }
+.cricket-scoreboard .cricket-darts > div { border-radius: 5px; }
+.cricket-scoreboard .cricket-target-row > strong { border-radius: 5px; }
+.cricket-scoreboard .cricket-target-row button, .cricket-scoreboard .cricket-entry-actions button { border-radius: 5px; }
+.cricket-scoreboard .dart-history-panel { margin-top: 12px; border-radius: 8px; }
+@media (min-width: 1000px) {
+  .cricket-two-players .game-body { display: block; }
+  .cricket-two-players .game-main-column { grid-template-columns: minmax(0, 1fr) minmax(260px, .85fr) minmax(0, 1fr); align-items: start; }
+  .cricket-two-players .player-grid { display: contents; }
+  .cricket-two-players .player-card { grid-row: 1; }
+  .cricket-two-players .player-card:nth-child(1) { grid-column: 1; }
+  .cricket-two-players .player-card:nth-child(2) { grid-column: 3; }
+  .cricket-two-players .score-entry, .cricket-two-players .winner-banner { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 600px) {
+  .cricket-scoreboard .game-heading { gap: 10px; }
+  .cricket-scoreboard .game-heading .eyebrow { margin-bottom: 6px; }
+  .cricket-multi-players .game-main-column { display: flex; flex-direction: column; }
+  .cricket-multi-players .score-entry { order: -1; }
+  .cricket-scoreboard .player-grid:not(.players-1) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cricket-scoreboard .player-card { padding: 12px; }
+  .cricket-scoreboard .player-name-wrap { flex-wrap: wrap; gap: 5px; }
+  .cricket-scoreboard .cricket-score { margin: 12px 0; font-size: 40px; }
+  .cricket-scoreboard .cricket-mark { min-height: 36px; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); }
+  .cricket-scoreboard .cricket-mark small { font-size: 8px; }
+  .cricket-scoreboard .player-card-bottom { flex-wrap: wrap; gap: 4px; }
+}
+@media (max-width: 340px) {
+  .cricket-scoreboard .player-grid:not(.players-1) { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media print {
   body { min-width: 0; min-height: 0; background: #fff; }
   .site-themed { --paper: #fff; --ink: #111; --muted: #444; --green: #111; --green-dark: #111; --line: #aaa; color: #111; background: #fff; }

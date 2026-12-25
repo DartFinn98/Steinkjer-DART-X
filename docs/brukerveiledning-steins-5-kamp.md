@@ -6,8 +6,9 @@ Steins 5-kamp er en poengkamp for to til fire spillere. Alle spillerne fører po
 
 1. Åpne kampoppsettet og velg **Steins 5-kamp** som spilltype.
 2. Velg to, tre eller fire spillere, og velg eller skriv inn navnene deres.
-3. Start kampen. Du trenger ikke å velge hvem som begynner med bullkast i denne spilltypen.
-4. Bruk spillfanene eller **Neste spill** og **Forrige spill** for å gå mellom de fem spillene.
+3. Velg startrekkefølge: **Spillerlisten**, **Snurr hjulet**, **Bullkast** eller, for to spillere, **Myntkast**. Hjulet trekkes til alle har fått en plass; siste spiller får automatisk den siste plassen. Ved bullkast velger du den som kom nærmest, og resten følger spillerlisten fra denne spilleren. Endrer du spillerne, begynner valget på nytt. Samme rekkefølge brukes i alle fem spillene.
+4. Start kampen.
+5. Bruk spillfanene eller **Neste spill** og **Forrige spill** for å gå mellom de fem spillene.
 
 ## Slik fører du poeng
 

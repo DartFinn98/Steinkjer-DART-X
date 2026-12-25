@@ -1,6 +1,32 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { leadingPlayerIndexes, nextFiveKampTurn } from '../src/stein5kamp.ts'
+import { drawFiveKampPlayer, fiveKampOrderFromStarter, leadingPlayerIndexes, nextFiveKampTurn } from '../src/stein5kamp.ts'
+
+test('starter med bullvinneren og følger deretter spillerlisten', () => {
+  assert.deepEqual(fiveKampOrderFromStarter(4, 2), [2, 3, 0, 1])
+  assert.deepEqual(fiveKampOrderFromStarter(3, 0), [0, 1, 2])
+})
+
+test('hjulet trekker hver spiller én gang og gir siste plass automatisk', () => {
+  const first = drawFiveKampPlayer([], [0, 1, 2, 3], 2)
+  assert.deepEqual(first.order, [2])
+  const second = drawFiveKampPlayer(first.order, [0, 1, 3], 0)
+  assert.deepEqual(second.order, [2, 0])
+  const last = drawFiveKampPlayer(second.order, [1, 3], 1)
+  assert.deepEqual(last.order, [2, 0, 3, 1])
+  assert.deepEqual(drawFiveKampPlayer([], [0, 1], 1).order, [1, 0])
+})
+
+test('hjulets peker lander på spilleren som trekkes', () => {
+  for (const count of [2, 3, 4]) {
+    const players = Array.from({ length: count }, (_, index) => index)
+    for (const position of players) {
+      const { rotation } = drawFiveKampPlayer([], players, position)
+      const pointerAngle = ((360 - rotation % 360) % 360)
+      assert.equal(Math.floor(pointerAngle / (360 / count)), position)
+    }
+  }
+})
 
 test('finner vinneren blant tre eller fire spillere', () => {
   assert.deepEqual(leadingPlayerIndexes([10, 15, 20]), [2])

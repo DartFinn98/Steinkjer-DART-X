@@ -14,7 +14,7 @@ import { getSeasonRanking } from './seasonRanking'
 import type { SeasonRanking } from './seasonRanking'
 import { Stein5KampGame } from './Stein5KampGame'
 import type { Stein5KampResult } from './Stein5KampGame'
-import { leadingPlayerIndexes } from './stein5kamp'
+import { drawFiveKampPlayer, fiveKampOrderFromStarter, leadingPlayerIndexes } from './stein5kamp'
 import { SteinkjerDuel } from './SteinkjerDuel'
 import type { DuelScore } from './duel'
 import { GameSelection } from './GameSelection'
@@ -94,6 +94,125 @@ function CoinTossButton({ disabled, flipping, landingSide, result, onClick }: Co
     <span className={coinClass} aria-hidden="true"><span className="coin-face coin-face-kron">KRON</span><span className="coin-face coin-face-mynt">MYNT</span></span>
     <span>{flipping ? 'Mynten snurrer …' : 'Kast en mynt'}</span>
   </button>
+}
+
+type FiveStartMethod = 'list' | 'wheel' | 'bull' | 'coin'
+
+function FiveKampStartOrder({ names, onOrderChange }: { names: string[]; onOrderChange: (order: number[] | null) => void }) {
+  const [method, setMethod] = useState<FiveStartMethod>('list')
+  const [order, setOrder] = useState<number[]>([])
+  const [wheelPlayers, setWheelPlayers] = useState<number[]>(() => names.map((_, index) => index))
+  const [rotation, setRotation] = useState(0)
+  const [animating, setAnimating] = useState(false)
+  const [spinning, setSpinning] = useState(false)
+  const [bullWinner, setBullWinner] = useState('')
+  const [coinResult, setCoinResult] = useState<CoinSide | null>(null)
+  const [coinLanding, setCoinLanding] = useState<CoinSide | null>(null)
+  const timer = useRef<number | null>(null)
+  const frame = useRef<number | null>(null)
+  const allPlayers = names.map((_, index) => index)
+  const remaining = allPlayers.filter((index) => !order.includes(index))
+
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    if (frame.current !== null) window.cancelAnimationFrame(frame.current)
+  }, [])
+
+  function chooseMethod(next: FiveStartMethod) {
+    setMethod(next)
+    setOrder([])
+    setWheelPlayers(allPlayers)
+    setRotation(0)
+    setAnimating(false)
+    setBullWinner('')
+    setCoinResult(null)
+    onOrderChange(next === 'list' ? allPlayers : null)
+  }
+
+  function spinWheel() {
+    if (spinning || remaining.length < 2) return
+    const chosenPosition = Math.floor(Math.random() * remaining.length)
+    const draw = drawFiveKampPlayer(order, remaining, chosenPosition)
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setWheelPlayers(remaining)
+    setRotation(0)
+    setAnimating(false)
+    setSpinning(true)
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = window.requestAnimationFrame(() => {
+        setAnimating(true)
+        setRotation(draw.rotation)
+        timer.current = window.setTimeout(() => {
+          setOrder(draw.order)
+          setSpinning(false)
+          timer.current = null
+          if (draw.order.length === names.length) onOrderChange(draw.order)
+        }, reducedMotion ? 0 : 2400)
+      })
+    })
+  }
+
+  function tossFiveCoin() {
+    if (spinning) return
+    const side: CoinSide = Math.random() < 0.5 ? 'kron' : 'mynt'
+    setCoinResult(null)
+    setCoinLanding(side)
+    setSpinning(true)
+    onOrderChange(null)
+    timer.current = window.setTimeout(() => {
+      setCoinResult(side)
+      setCoinLanding(null)
+      setSpinning(false)
+      onOrderChange(side === 'kron' ? [0, 1] : [1, 0])
+      timer.current = null
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900)
+  }
+
+  const wheelColors = ['#d6a833', '#29251c', '#a97d20', '#3b3020']
+  const wheelBackground = `conic-gradient(${wheelPlayers.map((_, index) => `${wheelColors[index]} ${index * 100 / wheelPlayers.length}% ${(index + 1) * 100 / wheelPlayers.length}%`).join(', ')})`
+  return <fieldset className="five-start-order">
+    <legend>HVEM STARTER?</legend>
+    <div className="five-start-options">
+      {([{ id: 'list', label: 'Spillerlisten' }, { id: 'wheel', label: 'Snurr hjulet' }, { id: 'bull', label: 'Bullkast' }, ...(names.length === 2 ? [{ id: 'coin' as const, label: 'Myntkast' }] : [])] as const).map((option) =>
+        <button key={option.id} type="button" className={`format-option${method === option.id ? ' selected' : ''}`} aria-pressed={method === option.id} disabled={spinning} onClick={() => chooseMethod(option.id)}>{option.label}</button>)}
+    </div>
+    {method === 'list' && <p>Spillerne følger rekkefølgen i spillerlisten.</p>}
+    {method === 'bull' && <div className="five-start-detail">
+      <label htmlFor="five-bull-winner">Hvem kom nærmest bull?</label>
+      <select id="five-bull-winner" value={bullWinner} onChange={(event) => {
+        const value = event.target.value
+        setBullWinner(value)
+        onOrderChange(value === '' ? null : fiveKampOrderFromStarter(names.length, Number(value)))
+      }}>
+        <option value="">Velg spiller</option>
+        {names.map((name, index) => <option value={index} key={index}>{name}</option>)}
+      </select>
+      <p>Vinneren starter. De andre følger spillerlisten fra denne spilleren.</p>
+    </div>}
+    {method === 'coin' && <div className="five-start-detail">
+      <p>Kron: {names[0]} starter. Mynt: {names[1]} starter.</p>
+      <CoinTossButton disabled={false} flipping={spinning} landingSide={coinLanding} result={coinResult} onClick={tossFiveCoin} />
+      <p role="status">{spinning ? 'Mynten snurrer …' : coinResult ? `${coinResult === 'kron' ? 'Kron' : 'Mynt'}: ${names[coinResult === 'kron' ? 0 : 1]} starter.` : 'Kast mynten for å velge startspiller.'}</p>
+    </div>}
+    {method === 'wheel' && <div className="five-wheel-layout">
+      <div className="five-wheel-area" aria-hidden="true">
+        <div className="five-wheel-pointer" />
+        <div className={`five-wheel${animating ? ' is-spinning' : ''}`} style={{ background: wheelBackground, transform: `rotate(${rotation}deg)` }}>
+          {wheelPlayers.map((player, index) => {
+            const angle = (index + 0.5) * 2 * Math.PI / wheelPlayers.length
+            return <span key={player} style={{ left: `${50 + 31 * Math.sin(angle)}%`, top: `${50 - 31 * Math.cos(angle)}%` }}>{names[player]}</span>
+          })}
+          <strong>SDX</strong>
+        </div>
+      </div>
+      <div className="five-wheel-controls">
+        <button className="primary-button" type="button" disabled={spinning || remaining.length === 0} onClick={spinWheel}>{spinning ? 'Hjulet snurrer …' : 'Snurr hjulet'}</button>
+        <button className="text-button" type="button" disabled={spinning} onClick={() => chooseMethod('wheel')}>Nullstill trekning</button>
+        <p role="status" aria-live="polite">{spinning ? 'Trekker neste spiller …' : order.length === names.length ? 'Trekningen er ferdig.' : order.length ? `${names[order[order.length - 1]]} fikk plass ${order.length}.` : 'Snurr for å trekke rekkefølgen.'}</p>
+        <ol aria-label="Trukket startrekkefølge">{order.map((player) => <li key={player}>{names[player]}</li>)}</ol>
+      </div>
+    </div>}
+  </fieldset>
 }
 
 type TournamentBoardProps = {
@@ -937,6 +1056,7 @@ function App() {
   const [courtNumber, setCourtNumber] = useState<CourtNumber>(getSavedCourtNumber)
   const [bestOfLegs, setBestOfLegs] = useState<3 | 5 | 7 | 9>(3)
   const [playerNames, setPlayerNames] = useState<string[]>(['', ''])
+  const [fiveStartSelection, setFiveStartSelection] = useState<{ roster: string; order: number[] | null } | null>(null)
   const [newRosterName, setNewRosterName] = useState('')
   const [rosterSlot, setRosterSlot] = useState(0)
   const [playerPendingDeleteId, setPlayerPendingDeleteId] = useState<string | null>(null)
@@ -1571,6 +1691,9 @@ function App() {
     && !teamMode
     && players.every((player) => getLegDartsThrown(players, legNumber, player.id) >= 42)
   const names = Array.from({ length: playerCount }, (_, index) => playerNames[index] ?? '')
+  const fiveRosterNames = names.map((name, index) => name.trim() || `Spiller ${index + 1}`)
+  const fiveRosterKey = JSON.stringify(names)
+  const fiveStartOrder = fiveStartSelection?.roster === fiveRosterKey ? fiveStartSelection.order : names.map((_, index) => index)
   const normalizedHistorySearch = historySearch.trim().toLocaleLowerCase('nb-NO')
   const filteredSavedMatches = savedData.matches.filter((match) => {
     const matchesMode = historyGameMode === 'all' || (match.gameMode ?? '501') === historyGameMode
@@ -1595,6 +1718,7 @@ function App() {
 
   function selectGameMode(mode: GameMode) {
     cancelCoinFlip()
+    if (mode !== gameMode) setFiveStartSelection(null)
     setGameMode(mode)
     setMessage('')
     if (mode === 'stein5kamp') {
@@ -1618,6 +1742,10 @@ function App() {
 
   function beginGame(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (gameMode === 'stein5kamp' && !fiveStartOrder) {
+      setMessage('Velg ferdig startrekkefølgen før du starter 5-kampen.')
+      return
+    }
     if (gameMode === 'steinkjerduell' && !savedDataReady) {
       setMessage('Spillerhistorikken er ikke tilgjengelig ennå. Last siden på nytt hvis problemet fortsetter.')
       return
@@ -1627,7 +1755,7 @@ function App() {
       setMessage('Skriv inn to forskjellige spillernavn for å lagre personlig fremgang.')
       return
     }
-    const roster = names.map((name, index) => ({
+    const originalRoster = names.map((name, index) => ({
       id: `${Date.now()}-${index}`,
       name: name.trim() || `Spiller ${index + 1}`,
       score: gameMode === '121' ? 121 : gameMode === '501' ? 501 : 0,
@@ -1635,6 +1763,7 @@ function App() {
       ...(teamMode ? { teamId: index % 2 === 0 ? 'A' as const : 'B' as const } : {}),
       ...(gameMode === 'cricket' ? { cricketMarks: Object.fromEntries(CRICKET_TARGETS.map((target) => [target, 0])) } : {}),
     }))
+    const roster = gameMode === 'stein5kamp' && fiveStartOrder ? fiveStartOrder.map((index) => originalRoster[index]) : originalRoster
     setPlayers(roster)
     setCoinStarterIndex(playerCount > 1 ? useCoinToss ? coinStarterIndex : 0 : null)
     setActivePlayer(0)
@@ -1688,6 +1817,7 @@ function App() {
   }
 
   function selectRosterPlayer(name: string) {
+    if ((playerNames[rosterSlot] ?? '') !== name) setFiveStartSelection(null)
     setPlayerNames((current) => {
       const next = [...current]
       next[rosterSlot] = name
@@ -1716,6 +1846,7 @@ function App() {
     try {
       await deleteSavedPlayer(playerId)
       setSavedData(await loadSavedData())
+      if (playerNames.some((name) => name.trim().toLowerCase() === playerId)) setFiveStartSelection(null)
       setPlayerNames((current) => current.map((name) => name.trim().toLowerCase() === playerId ? '' : name))
       setPlayerPendingDeleteId(null)
     } catch {
@@ -2096,6 +2227,7 @@ function App() {
 
   function resetCurrentGame() {
     cancelCoinFlip()
+    setFiveStartSelection(null)
     setPlayers([])
     setActivePlayer(0)
     setLegsWon({})
@@ -3609,7 +3741,7 @@ function App() {
       ) : players.length === 0 ? (
         <section className="setup-layout">
           <div className="setup-copy">
-            <button className="text-button setup-home-button" type="button" onClick={() => setShowGameSetup(false)}>← Tilbake til spillvalg</button>
+            <button className="text-button setup-home-button" type="button" onClick={() => { setFiveStartSelection(null); setShowGameSetup(false) }}>← Tilbake til spillvalg</button>
             <p className="eyebrow">KAMPROM / 01</p>
             <h1 className={specialGame ? 'title-long' : undefined}>{gameMode === 'cricket' ? 'Cricket' : gameMode === 'stein5kamp' ? 'Steins 5-kamp' : gameMode === 'steinkjerduell' ? 'Steinkjer-duellen' : gameMode}<span className="title-period">.</span></h1>
             <p className="intro">{gameMode === 'cricket' ? 'Lukk feltene fra 15 til 20 og bull før motstanderen.' : gameMode === '121' ? 'Start på 121 poeng. Avslutt med en dobbel.' : gameMode === 'stein5kamp' ? 'Konkurrer i fem dartspill. Høyest sammenlagt poengsum vinner.' : gameMode === 'steinkjerduell' ? 'Ni piler, din egen dobbel og en sjanse til å slå ditt forrige resultat.' : 'Følg poengene. Se hvem som leder.'}</p>
@@ -3621,7 +3753,7 @@ function App() {
               ? <p className="five-setup-note">To spillere får hver sin automatiske dobbelutfordring.</p>
               : <fieldset className="player-count">
               <legend>ANTALL SPILLERE</legend>
-              <div className="count-options">{[1, 2, 3, 4].filter((count) => (gameMode !== 'cricket' && gameMode !== 'stein5kamp') || count > 1).map((count) => <button key={count} type="button" disabled={teamMode && count !== 4} aria-pressed={playerCount === count} className={playerCount === count ? 'count-option selected' : 'count-option'} onClick={() => { cancelCoinFlip(); setPlayerCount(count); setRosterSlot((slot) => Math.min(slot, count - 1)); setCoinResult(null); setCoinStarterIndex(null) }}>{count}</button>)}</div>
+              <div className="count-options">{[1, 2, 3, 4].filter((count) => (gameMode !== 'cricket' && gameMode !== 'stein5kamp') || count > 1).map((count) => <button key={count} type="button" disabled={teamMode && count !== 4} aria-pressed={playerCount === count} className={playerCount === count ? 'count-option selected' : 'count-option'} onClick={() => { cancelCoinFlip(); if (count !== playerCount) setFiveStartSelection(null); setPlayerCount(count); setRosterSlot((slot) => Math.min(slot, count - 1)); setCoinResult(null); setCoinStarterIndex(null) }}>{count}</button>)}</div>
             </fieldset>}
             {!specialGame && <label className="manual-double-toggle team-mode-toggle"><input type="checkbox" checked={teamMode} onChange={(event) => { const enabled = event.target.checked; cancelCoinFlip(); if (enabled) teamPreviousPlayerCount.current = playerCount; const nextPlayerCount = enabled ? 4 : teamPreviousPlayerCount.current; setTeamMode(enabled); setPlayerCount(nextPlayerCount); setPlayerNames((current) => Array.from({ length: nextPlayerCount }, (_, index) => current[index] ?? '')); setRosterSlot((slot) => Math.min(slot, nextPlayerCount - 1)); setCoinResult(null); setCoinStarterIndex(null) }} /><span className="custom-check" aria-hidden="true" />Spill dobler · 2 mot 2</label>}
             <fieldset className="match-format game-mode-format">
@@ -3641,7 +3773,7 @@ function App() {
             <div className="name-fields">{names.map((name, index) => (
               <label className="name-field" key={index}>
                 <span>{teamMode ? `LAG ${index % 2 === 0 ? 'A' : 'B'} · SPILLER ${Math.floor(index / 2) + 1}` : `SPILLER ${String(index + 1).padStart(2, '0')}`}</span>
-                <input list="registered-player-options" autoComplete="off" maxLength={24} placeholder={teamMode ? `Lag ${index % 2 === 0 ? 'A' : 'B'} spiller ${Math.floor(index / 2) + 1}` : `Spiller ${index + 1}`} value={name} onChange={(event) => { cancelCoinFlip(); setPlayerNames((items) => { const next = [...items]; next[index] = event.target.value; return next }); setCoinResult(null); setCoinStarterIndex(null) }} />
+                <input list="registered-player-options" autoComplete="off" maxLength={24} placeholder={teamMode ? `Lag ${index % 2 === 0 ? 'A' : 'B'} spiller ${Math.floor(index / 2) + 1}` : `Spiller ${index + 1}`} value={name} onChange={(event) => { cancelCoinFlip(); setFiveStartSelection(null); setPlayerNames((items) => { const next = [...items]; next[index] = event.target.value; return next }); setCoinResult(null); setCoinStarterIndex(null) }} />
               </label>
             ))}</div>
             <datalist id="registered-player-options">{rosterPlayerNames.map((name) => <option key={name} value={name} />)}</datalist>
@@ -3665,9 +3797,10 @@ function App() {
                 <CoinTossButton disabled={false} flipping={coinFlipping} landingSide={coinLandingSide} result={coinResult} onClick={tossCoin} />
                 <p role="status">{coinFlipping ? 'Mynten snurrer …' : coinResult === null ? 'Mynten trekker tilfeldig hvem som kaster først mot bull.' : `${coinResult === 'kron' ? 'Kron' : 'Mynt'} kom opp. ${coinStarterIndex === null ? 'Første kaster er trukket.' : names[coinStarterIndex] || `Spiller ${coinStarterIndex + 1}`} kaster først mot bull.`}</p></> : <p role="status">Myntkast er av. {names[0] || 'Spiller 1'} kaster først mot bull.</p>}
             </div>}
+            {gameMode === 'stein5kamp' && <FiveKampStartOrder key={fiveRosterKey} names={fiveRosterNames} onOrderChange={(order) => { setFiveStartSelection({ roster: fiveRosterKey, order }); setMessage('') }} />}
             {specialGame && message && <p className="five-error" role="alert">{message}</p>}
             {gameMode === 'steinkjerduell' && !savedDataReady && <p className="form-note" role="status">Spillerhistorikken er ikke klar. Sjekk eventuelle feilmeldinger eller last siden på nytt.</p>}
-            <button className="primary-button start-button" type="submit" disabled={(gameMode === 'steinkjerduell' && !savedDataReady) || (!specialGame && playerCount > 1 && useCoinToss && coinStarterIndex === null)}>{gameMode === 'stein5kamp' ? 'Start 5-kamp' : gameMode === 'steinkjerduell' ? 'Start duellen' : playerCount > 1 ? 'Start bullkast' : 'Start kamp'} <span aria-hidden="true">↗</span></button>
+            <button className="primary-button start-button" type="submit" disabled={(gameMode === 'stein5kamp' && fiveStartOrder === null) || (gameMode === 'steinkjerduell' && !savedDataReady) || (!specialGame && playerCount > 1 && useCoinToss && coinStarterIndex === null)}>{gameMode === 'stein5kamp' ? 'Start 5-kamp' : gameMode === 'steinkjerduell' ? 'Start duellen' : playerCount > 1 ? 'Start bullkast' : 'Start kamp'} <span aria-hidden="true">↗</span></button>
             <p className="form-note">{gameMode === 'stein5kamp' ? 'Resultatet lagres i kamparkivet når alle fem spillene er registrert. ' : gameMode === 'steinkjerduell' ? 'Bruk de samme navnene neste gang for å sammenligne resultater. ' : playerCount > 1 ? useCoinToss ? 'Myntkastet bestemmer rekkefølgen for bullkastet. ' : 'Uten myntkast følger rekkefølgen spillerlisten. ' : ''}Spillernavn lagres automatisk.</p>
           </form>
           {savedData.matches.length > 0 && <section className="saved-history" aria-label="Kamphistorikk">
@@ -3728,7 +3861,7 @@ function App() {
           </div>
         </section>
       ) : (
-        <section className={`game-layout${compactScoreboard ? ' tournament-scoreboard' : ''}${compactScoreboard && players.length === 2 ? ' two-player-scoreboard' : ''}`}>
+        <section className={`game-layout${compactScoreboard ? ' tournament-scoreboard' : ''}${compactScoreboard && players.length === 2 ? ' two-player-scoreboard' : ''}${gameMode === 'cricket' ? ` cricket-scoreboard${players.length === 2 ? ' cricket-two-players' : ' cricket-multi-players'}` : ''}`}>
           {(signupColorsMessage || playerColorsMessage || scoreboardColorsMessage && !scoreboardColorsReady) && <p className="scoreboard-colors-message" role="status">{signupColorsMessage || playerColorsMessage || scoreboardColorsMessage}</p>}
           <div className="game-heading">
             <div><p className="eyebrow">{matchWinnerId ? <>KAMPEN ER AVGJORT <span className="heading-slash">/</span> BEST AV {bestOfLegs}</> : <>KAMPROM / 01 <span className="heading-slash">/</span> {roundWord} {String(legNumber).padStart(2, '0')} <span className="heading-slash">/</span> BEST AV {bestOfLegs}</>}</p><h1>{gameMode === 'cricket' ? 'Cricket' : gameMode}<span className="title-period">.</span></h1></div>
@@ -3766,7 +3899,7 @@ function App() {
                   {gameMode === 'cricket' ? <div className="score-display cricket-score" aria-label={`${player.score} poeng`}>{player.score}<span>POENG</span></div> : <button className="score-display score-edit-button" type="button" disabled={winnerId !== null} aria-label={`Rett poengsummen til ${player.score} for ${player.name}`} onClick={() => editPlayerScore(player)}>{player.score}<span className="score-edit-cue">{player.scoreCorrected ? 'POENGSUM RETTET' : 'TRYKK PÅ POENGSUMMEN FOR Å RETTE'}</span></button>}
                   {gameMode === 'cricket' && <div className="cricket-mark-board" aria-label={`Cricket-felt for ${player.name}`}>{CRICKET_TARGETS.map((target) => {
                     const marks = player.cricketMarks?.[target] ?? 0
-                    return <div className={`cricket-mark${marks >= 3 ? ' is-closed' : ''}`} key={target} aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong>{target === 25 ? 'BULL' : target}</strong><span aria-hidden="true">{marks >= 3 ? '⊗' : marks === 2 ? '×' : marks === 1 ? '/' : '–'}</span></div>
+                    return <div className={`cricket-mark${marks >= 3 ? ' is-closed' : ''}`} key={target} role="img" aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong aria-hidden="true">{target === 25 ? 'BULL' : target}</strong><span aria-hidden="true">{marks >= 3 ? '⊗' : marks === 2 ? '×' : marks === 1 ? '/' : '–'}</span><small aria-hidden="true">{marks >= 3 ? 'LUKKET' : ''}</small></div>
                   })}</div>}
                   <div className="legs-progress" aria-label={`${playerLegsWon} av ${legsToWin} ${roundWordPlural}`}><div>{Array.from({ length: legsToWin }, (_, legIndex) => <span key={legIndex} className={legIndex < playerLegsWon ? 'leg-pip earned' : 'leg-pip'} />)}</div><span>{playerLegsWon} / {legsToWin} {roundWordPlural.toUpperCase()}</span></div>
                   {gameMode !== 'cricket' && showPlayerStats && <div className={`player-stats${gameMode === '501' ? ' has-fastest-checkout' : ''}`} aria-label={`3-pilssnitt ${stats.average3.toFixed(1)}, ${stats.tons} 100-plussrunder, ${stats.oneEighties} 180-ere${gameMode === '501' ? `, raskeste 501-utgang ${stats.fastestCheckoutDarts === null ? 'ikke registrert' : `${stats.fastestCheckoutDarts} piler`}` : ''}`}><div><strong>{stats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div><div><strong>{(stats.first9Average ?? 0).toFixed(1)}</strong><span title="Snitt for de første 9 pilene i hver legg">FØRSTE 9</span></div><div><strong>{stats.tons}</strong><span>100+</span></div><div><strong>{stats.tons140 ?? 0}</strong><span>140+</span></div><div><strong>{stats.oneEighties}</strong><span>180</span></div><div><strong>{stats.highestVisit}</strong><span>HØYESTE</span></div><div><strong>{stats.highestCheckout || '—'}</strong><span>HØYESTE UT</span></div>{gameMode === '501' && <div><strong>{stats.fastestCheckoutDarts ?? '—'}</strong><span title="Færrest piler brukt på en 501-legg">RASK 501</span></div>}</div>}
