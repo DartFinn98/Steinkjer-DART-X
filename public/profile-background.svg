@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <radialGradient id="background">
+      <stop stop-color="#29200d"/>
+      <stop offset=".58" stop-color="#0b0906"/>
+      <stop offset="1" stop-color="#020202"/>
+    </radialGradient>
+    <radialGradient id="light">
+      <stop stop-color="#ffe692" stop-opacity=".85"/>
+      <stop offset=".2" stop-color="#e6ab31" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#b5770d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fff0a8"/>
+      <stop offset=".28" stop-color="#a87416"/>
+      <stop offset=".52" stop-color="#ffe28a"/>
+      <stop offset=".8" stop-color="#946011"/>
+      <stop offset="1" stop-color="#f8d76e"/>
+    </linearGradient>
+    <pattern id="hex" width="56" height="48" patternUnits="userSpaceOnUse">
+      <path d="M14 1h28l13 23-13 23H14L1 24 14 1Z" stroke="#bc861c" stroke-opacity=".27" stroke-width="1.5"/>
+      <path d="M42 25h28l13 23" stroke="#bc861c" stroke-opacity=".16" stroke-width="1.5"/>
+    </pattern>
+    <filter id="blur"><feGaussianBlur stdDeviation="30"/></filter>
+    <clipPath id="board"><circle cx="800" cy="405" r="420"/></clipPath>
+    <path id="wedge" d="M800 405 733 0h134Z"/>
+  </defs>
+  <path fill="url(#background)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#hex)" d="M0 0h190v1000H0zM1410 0h190v1000h-190z"/>
+  <g clip-path="url(#board)">
+    <circle cx="800" cy="405" r="420" fill="#080705"/>
+    <g fill="#c29235" opacity=".23">
+      <use href="#wedge"/><use href="#wedge" transform="rotate(36 800 405)"/>
+      <use href="#wedge" transform="rotate(72 800 405)"/><use href="#wedge" transform="rotate(108 800 405)"/>
+      <use href="#wedge" transform="rotate(144 800 405)"/><use href="#wedge" transform="rotate(180 800 405)"/>
+      <use href="#wedge" transform="rotate(216 800 405)"/><use href="#wedge" transform="rotate(252 800 405)"/>
+      <use href="#wedge" transform="rotate(288 800 405)"/><use href="#wedge" transform="rotate(324 800 405)"/>
+    </g>
+    <g stroke="#d3a441" stroke-opacity=".3">
+      <circle cx="800" cy="405" r="400" stroke-width="5"/>
+      <circle cx="800" cy="405" r="365" stroke-width="12"/>
+      <circle cx="800" cy="405" r="235" stroke-width="10"/>
+      <circle cx="800" cy="405" r="52" stroke-width="5"/>
+      <circle cx="800" cy="405" r="25" stroke-width="4"/>
+    </g>
+  </g>
+  <circle cx="800" cy="405" r="435" stroke="url(#gold)" stroke-opacity=".38" stroke-width="5"/>
+  <g stroke="url(#gold)" stroke-linecap="round" fill="none">
+    <path d="M66 760C-20 590-10 220 102 38M1534 760c86-170 76-540-36-722" stroke-width="5" opacity=".7"/>
+    <path d="M90 760C16 580 27 230 128 44M1510 760c74-180 63-530-38-716" stroke-width="2" opacity=".5"/>
+    <path d="M0 786h1600M0 794h1600" stroke-width="3" opacity=".8"/>
+  </g>
+  <ellipse cx="145" cy="85" rx="200" ry="180" fill="url(#light)"/>
+  <ellipse cx="1455" cy="85" rx="200" ry="180" fill="url(#light)"/>
+  <ellipse cx="800" cy="785" rx="620" ry="120" fill="url(#light)" filter="url(#blur)"/>
+  <g fill="#bb8529" opacity=".16" filter="url(#blur)">
+    <ellipse cx="175" cy="690" rx="180" ry="75"/>
+    <ellipse cx="540" cy="755" rx="240" ry="65"/>
+    <ellipse cx="1230" cy="730" rx="260" ry="85"/>
+  </g>
+  <g transform="translate(800 405) rotate(-52)" opacity=".8">
+    <path d="M0 0v-258" stroke="#ffe8a0" stroke-width="3"/>
+    <path d="M-5-70h10l4-126-9-24-9 24Z" fill="url(#gold)" stroke="#ffdf82" stroke-width="2"/>
+    <path d="M-5-220h10v-46H-5z" fill="#bd8c2c"/>
+    <path d="M0-258c-25-40-54-58-57-106 29-8 48 7 57 29 9-22 28-37 57-29-3 48-32 66-57 106Z" fill="#100d08" stroke="url(#gold)" stroke-width="4"/>
+    <path d="M0-258v-77m0 77-44-95m44 95 44-95" stroke="#d1a137" stroke-width="3"/>
+  </g>
+  <path d="M0 810h1600v190H0z" fill="#080704" opacity=".65"/>
+  <g stroke="#dfae42" stroke-opacity=".15">
+    <path d="M0 835h1600M0 870h1600M0 915h1600M0 965h1600"/>
+  </g>
+</svg>

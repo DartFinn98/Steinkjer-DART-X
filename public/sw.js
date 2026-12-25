@@ -1,5 +1,5 @@
-const CACHE_NAME = 'steinkjer-dart-x-v11'
-const APP_SHELL = ['/', '/manifest.webmanifest', '/dart-mark.svg', '/cricket-background.svg', '/scoreboard-background.svg', '/bull-off-background.svg', '/logo.png', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
+const CACHE_NAME = 'steinkjer-dart-x-v12'
+const APP_SHELL = ['/', '/manifest.webmanifest', '/dart-mark.svg', '/cricket-background.svg', '/scoreboard-background.svg', '/bull-off-background.svg', '/profile-background.svg', '/logo.png', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
