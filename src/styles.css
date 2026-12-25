@@ -736,6 +736,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .game-main-column { min-width: 0; display: grid; align-content: start; gap: 12px; }
 .game-main-column .score-entry { margin-top: 0; }
 .dart-history-panel { min-width: 0; padding: 16px; border: 1px solid var(--line); background: #f8f6ef; }
+.dart-history-panel[hidden] { display: none; }
 .dart-history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .dart-history-heading .eyebrow { margin-bottom: 5px; font-size: 9px; }
 .dart-history-heading h2 { overflow: hidden; margin: 0; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1065,6 +1066,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 }
 @media (min-width: 901px) {
   .game-body { grid-template-columns: minmax(0, 1fr) 230px; align-items: start; }
+  .game-body.is-history-hidden { grid-template-columns: minmax(0, 1fr); }
   .dart-history-panel { position: sticky; top: 12px; }
 }
 @media (orientation: landscape) and (max-height: 600px) and (max-width: 1200px) {

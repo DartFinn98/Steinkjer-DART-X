@@ -1084,6 +1084,7 @@ function App() {
   const [manualBust, setManualBust] = useState(false)
   const [tournamentOptionsOpen, setTournamentOptionsOpen] = useState(false)
   const [showPlayerStats, setShowPlayerStats] = useState(true)
+  const [showDartHistory, setShowDartHistory] = useState(true)
   const [checkoutTableOpen, setCheckoutTableOpen] = useState(false)
   const [historySearch, setHistorySearch] = useState('')
   const [historyGameMode, setHistoryGameMode] = useState<GameMode | 'all'>('all')
@@ -3869,6 +3870,7 @@ function App() {
             {compactScoreboard && players.length === 2 && <div className="tournament-legs-score" aria-label={`${roundWord}: ${players[0].name} ${legsWon[players[0].id] ?? 0}, ${players[1].name} ${legsWon[players[1].id] ?? 0}`}><span>{roundWord}</span><strong>{legsWon[players[0].id] ?? 0} <i>–</i> {legsWon[players[1].id] ?? 0}</strong></div>}
             <div className="game-actions">
               {gameMode !== 'cricket' && <button className="text-button" type="button" aria-expanded={showPlayerStats} onClick={() => setShowPlayerStats((show) => !show)}>{showPlayerStats ? 'Skjul statistikk' : 'Vis statistikk'}</button>}
+              <button className="text-button" type="button" aria-expanded={showDartHistory} aria-controls="dart-history" onClick={() => setShowDartHistory((show) => !show)}>{showDartHistory ? 'Skjul kastoversikt' : 'Vis kastoversikt'}</button>
               <button className="text-button" type="button" disabled={!history.length || matchWinnerId !== null} onClick={undoVisit}><span aria-hidden="true">↶</span> Angre</button>
               {!savedTournamentResultDate && <button className="text-button new-game-button" type="button" disabled={Boolean(activeTournamentMatch && matchWinnerId)} onClick={newGame}>Ny kamp <span aria-hidden="true">↗</span></button>}
             </div>
@@ -3876,7 +3878,7 @@ function App() {
           {activeTournamentMatch && <div className={`tournament-resume-status${tournamentMatchMessage.includes('ikke') ? ' is-error' : ''}`} role={tournamentMatchMessage.includes('ikke') ? 'alert' : 'status'}><span>{tournamentMatchMessage || 'Turneringskampen lagres automatisk, så den kan fortsettes senere.'}</span>{tournamentMatchMessage.includes('gjenopptakelse') && !matchWinnerId && <button className="text-button" type="button" onClick={retryTournamentProgressSave}>Prøv lagring på nytt</button>}</div>}
           {activeTournamentMatch && <p className="tournament-referee-banner">Bane {courtNumber} · Dommer: <strong>{activeTournamentRefereeName ?? 'Ikke tildelt'}</strong></p>}
           {gameMode === '501' && dartLimitBullOff && !winnerId && <div className="bull-trigger" role="alert"><div><span>42 PILER HVER BRUKT</span><strong>Leggen er ikke avgjort. Kast mot bull, og trykk på navnet til den som kom nærmest.</strong></div></div>}
-          <div className="game-body">
+          <div className={`game-body${showDartHistory ? '' : ' is-history-hidden'}`}>
           <div className="game-main-column">
           <div className={`player-grid players-${players.length}`}>
             {players.map((player, index) => {
@@ -3992,7 +3994,7 @@ function App() {
             </form>
           )}
           </div>
-          <aside className="dart-history-panel" aria-label={`Kastoversikt for ${dartHistoryPlayer?.name ?? 'spilleren som kaster'}`}>
+          <aside className="dart-history-panel" id="dart-history" hidden={!showDartHistory} aria-label={`Kastoversikt for ${dartHistoryPlayer?.name ?? 'spilleren som kaster'}`}>
             <div className="dart-history-heading">
               <div><p className="eyebrow">KASTOVERSIKT</p><h2>{dartHistoryPlayer?.name ?? 'Ingen spiller'}</h2></div>
               <span>{dartHistoryVisitsShown.length} / 14<br />TURER</span>
