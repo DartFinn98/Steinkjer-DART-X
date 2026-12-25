@@ -11,7 +11,7 @@ Pågående nettkamper vises med spillernavn og stilling under **Live**, også fo
 1. Logg inn og åpne **Nettkamp** på begge enhetene.
 2. Den ene velger motstanderen under **Inviter til treningskamp**, velger kampformat og sender invitasjonen.
 3. Motstanderen åpner invitasjonen under **Dine nettkamper** og trykker **Godta**. Den som inviterte, starter første legg. Deretter bytter dere på å starte.
-4. Når det er din tur, skriver du totalsummen og antall piler du brukte. Merk av **Siste pil var dobbel** ved utgang og trykk **Før poeng**. Merk **Registrer bust** dersom turen var bust.
+4. Når det er din tur, skriver du totalsummen og antall piler du brukte. Ved poengfeltet ser du hva du vil ha igjen før du registrerer turen, eller om den blir bust. Merk av **Siste pil var dobbel** ved utgang og trykk **Før poeng**. Merk **Registrer bust** dersom turen var bust.
 5. Motstanderen ser oppdatert stilling og fører sin tur. Oversikten oppdateres automatisk.
 
 På bred skjerm fører du totalsummen direkte på tavlen. Åpne **Valg for piler, dobbel og bust** under tavlen for å velge antall piler eller merke av for dobbel eller bust.

@@ -167,6 +167,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const game = matches.find((item) => item.id === selectedId)
   const ownScore = game?.player_one === userId ? game.player_one_score : game?.player_two_score
   const ownDarts = game?.player_one === userId ? game.player_one_darts : game?.player_two_darts
+  const visitPreview = ownScore === undefined ? null : previewVisit(total, ownScore, bust)
   const maxDarts = Math.min(3, 42 - (ownDarts ?? 0))
   const selectedDarts = Math.min(darts, maxDarts)
   const lastVisit = game?.visits.at(-1)
@@ -428,7 +429,11 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
             </section>
             <div className="online-stage-entry">
               {game.status === 'active' && game.current_player === userId && !pendingVisit
-                ? <form onSubmit={submitStageVisit}><label className="online-stage-entry-label">Totalsum · piler/dobbel nedenfor<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" required /></label><button type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button></form>
+                ? <form onSubmit={submitStageVisit}>
+                  <label className="online-stage-entry-label">Totalsum · piler/dobbel nedenfor<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" aria-describedby="online-stage-score-preview" required /></label>
+                  <button type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button>
+                  <p id="online-stage-score-preview" className="online-stage-preview" aria-live="polite">{visitPreview}</p>
+                </form>
                 : <p>{game.status === 'active' ? 'Venter på neste tur' : game.status === 'finished' ? 'Kampen er ferdig' : 'Se kampstatus nedenfor'}</p>}
             </div>
             </div>
@@ -439,7 +444,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
                 : pendingVisit ? null : game.current_player === userId ? <><form className="online-entry" onSubmit={submitVisit}>
                   <p className="eyebrow">REGISTRER POENG</p><h2>Din tur</h2>
                   <label>Totalsum · 0–180<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" required /></label>
-                  <p aria-live="polite">{ownScore === undefined ? '' : previewVisit(total, ownScore, bust)}</p>
+                  <p aria-live="polite">{visitPreview}</p>
                   <button className="primary-button" type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button>
                   <div className="online-keypad" role="group" aria-label="Talltastatur for poeng">
                     {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => <button key={digit} type="button" disabled={busy} onClick={() => editTotal(`${total}${digit}`)}>{digit}</button>)}

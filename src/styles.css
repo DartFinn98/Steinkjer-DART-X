@@ -1547,6 +1547,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
   .online-stage-entry input { display: block; width: 100%; min-height: 44px; padding: 5px; border: 1px solid #eac859; background: #111; color: #fff; font-size: clamp(16px, 1.5cqw, 24px); }
   .online-stage-entry button { flex: 0 0 auto; min-height: 44px; padding: 6px 12px; border: 1px solid #ffe76b; background: #eac859; color: #111; font-weight: 800; cursor: pointer; }
   .online-match-panel .online-stage-entry p { margin: 0; color: #ffdf73; text-align: center; }
+  .online-match-panel .online-stage-entry .online-stage-preview { position: absolute; top: 100%; left: 0; width: 100%; padding: 4px; background: #080808; color: #fff; font-size: clamp(12px, 1cqw, 16px); line-height: 1.3; overflow-wrap: anywhere; }
+  .online-stage-preview:empty { display: none; }
   .online-scoreboard > .online-score-action { margin: 12px auto 0; }
   .online-score-action .online-entry { display: none; }
   .online-quick-options { display: block; padding: 8px 12px; border: 1px solid #eac859; background: #11110f; color: #fff; }
