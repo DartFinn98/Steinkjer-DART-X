@@ -21,6 +21,7 @@ type PendingVisit = {
   double_out: boolean
   declared_bust: boolean
 }
+type CheckoutPrompt = { matchId: string; revision: number; total: number }
 type OnlineMatch = {
   id: string
   player_one: string
@@ -63,8 +64,8 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const [format, setFormat] = useState(3)
   const [total, setTotal] = useState('')
   const [darts, setDarts] = useState(3)
-  const [doubleOut, setDoubleOut] = useState(false)
   const [bust, setBust] = useState(false)
+  const [checkoutPrompt, setCheckoutPrompt] = useState<CheckoutPrompt | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [refreshError, setRefreshError] = useState('')
@@ -76,6 +77,9 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const [soundError, setSoundError] = useState('')
   const [pendingVisit, setPendingVisit] = useState<PendingVisit | null>(null)
   const pendingVisitRef = useRef<PendingVisit | null>(null)
+  const stageScoreInputRef = useRef<HTMLInputElement>(null)
+  const scoreInputRef = useRef<HTMLInputElement>(null)
+  const checkoutReturnFocus = useRef<HTMLInputElement | null>(null)
   const requestSequence = useRef(0)
   const mounted = useRef(false)
   const busyRef = useRef(false)
@@ -159,7 +163,6 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     setPendingVisit(null)
     setTotal('')
     setDarts(3)
-    setDoubleOut(false)
     setBust(false)
     setError('')
   }, [matches])
@@ -171,6 +174,13 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   const maxDarts = Math.min(3, 42 - (ownDarts ?? 0))
   const selectedDarts = Math.min(darts, maxDarts)
   const lastVisit = game?.visits.at(-1)
+
+  useEffect(() => {
+    if (!checkoutPrompt || (game?.id === checkoutPrompt.matchId && game.revision === checkoutPrompt.revision
+      && game.status === 'active' && game.current_player === userId)) return
+    setCheckoutPrompt(null)
+    setError('Kampen har endret seg. Kontroller stillingen før du fører turen.')
+  }, [checkoutPrompt, game?.id, game?.revision, game?.status, game?.current_player, userId])
 
   useEffect(() => {
     if (!game) {
@@ -253,7 +263,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
 
   function submitVisit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!game) return
+    if (!game || busyRef.current || checkoutPrompt) return
     if (pendingVisitRef.current) {
       void act('online_501_throw', pendingVisitRef.current, clearVisit, clearPendingVisit)
       return
@@ -263,22 +273,57 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
       setError('Skriv inn en totalsum fra 0 til 180.')
       return
     }
+    if (needsCheckoutDeclaration(total, ownScore, bust)) {
+      checkoutReturnFocus.current = event.currentTarget.querySelector('input')
+      setError('')
+      setCheckoutPrompt({ matchId: game.id, revision: game.revision, total: parsed })
+      return
+    }
+    sendVisit(parsed, false, bust)
+  }
+
+  function sendVisit(visitTotal: number, isDoubleOut: boolean, isBust: boolean, dartsThrown = selectedDarts) {
+    if (!game || busyRef.current || pendingVisitRef.current) return
     const pending: PendingVisit = {
       match_id: game.id, expected_revision: game.revision, submission_id: crypto.randomUUID(),
-      visit_total: parsed, darts_thrown: selectedDarts, double_out: doubleOut, declared_bust: bust,
+      visit_total: visitTotal, darts_thrown: dartsThrown, double_out: isDoubleOut, declared_bust: isBust,
     }
     pendingVisitRef.current = pending
     setPendingVisit(pending)
     void act('online_501_throw', pending, clearVisit, clearPendingVisit)
   }
 
-  function submitStageVisit(event: FormEvent<HTMLFormElement>) {
-    if (needsCheckoutDeclaration(total, ownScore, doubleOut, bust)) {
-      event.preventDefault()
-      setError('Åpne valgene under tavlen og merk av for dobbel utgang eller bust før du fører turen.')
+  function cancelCheckout() {
+    setCheckoutPrompt(null)
+    checkoutReturnFocus.current?.focus()
+  }
+
+  function confirmCheckout(count: number) {
+    if (!checkoutPrompt || !game || game.id !== checkoutPrompt.matchId || game.revision !== checkoutPrompt.revision
+      || game.status !== 'active' || game.current_player !== userId || count > maxDarts || busyRef.current || pendingVisitRef.current) {
+      setCheckoutPrompt(null)
+      setError('Kampen har endret seg. Kontroller stillingen før du fører turen.')
       return
     }
-    submitVisit(event)
+    setCheckoutPrompt(null)
+    sendVisit(checkoutPrompt.total, true, false, count)
+  }
+
+  function handleCheckoutKeyDown(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape') {
+      cancelCheckout()
+    } else if (event.key === 'Tab') {
+      const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
   }
 
   function clearPendingVisit() {
@@ -290,14 +335,28 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     clearPendingVisit()
     setTotal('')
     setDarts(3)
-    setDoubleOut(false)
     setBust(false)
+    setCheckoutPrompt(null)
   }
 
   function editTotal(value: string) {
     setTotal(value)
     setError('')
   }
+
+  useEffect(() => {
+    if (!game || game.status !== 'active' || game.current_player !== userId || !isOnline || maxDarts <= 0) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== ' ' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+        || event.isComposing || busyRef.current || pendingVisitRef.current
+        || document.querySelector('[role="dialog"][aria-modal="true"]')
+        || (event.target !== document.body && event.target !== stageScoreInputRef.current && event.target !== scoreInputRef.current)) return
+      event.preventDefault()
+      sendVisit(0, false, true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
 
   const boardStyle = boardColors
     ? { '--online-board-background': boardColors.background, '--online-board-text': boardColors.text } as CSSProperties
@@ -313,7 +372,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
       <summary>Slik spiller dere på nett</summary>
       <ol>
         <li>Logg inn på hver deres enhet. Inviter motstanderen og be vedkommende godta invitasjonen.</li>
-        <li>Den som inviterer starter. Før totalsum og antall piler på din tur, og merk av for dobbel ved utgang eller bust ved behov.</li>
+        <li>Den som inviterer starter. Før totalsum og antall piler på din tur. Ved utgang velger du antall piler i turen, eller markerer bust ved behov.</li>
         <li>For turnering må begge først melde på seg selv og bekrefte påmeldingen her. Motstanderen bekrefter sluttresultatet før det lagres.</li>
       </ol>
       <p>En tur kan angres før motstanderen har ført eller bekreftet resultatet. Ved 42 piler hver kaster dere mot bull og velger samme vinner.</p>
@@ -429,8 +488,8 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
             </section>
             <div className="online-stage-entry">
               {game.status === 'active' && game.current_player === userId && !pendingVisit
-                ? <form onSubmit={submitStageVisit}>
-                  <label className="online-stage-entry-label">Totalsum · piler/dobbel nedenfor<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" aria-describedby="online-stage-score-preview" required /></label>
+                ? <form onSubmit={submitVisit}>
+                  <label className="online-stage-entry-label">Totalsum · mellomrom = bust<input ref={stageScoreInputRef} disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0–180" aria-describedby="online-stage-score-preview" required /></label>
                   <button type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button>
                   <p id="online-stage-score-preview" className="online-stage-preview" aria-live="polite">{visitPreview}</p>
                 </form>
@@ -443,22 +502,21 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
               : game.status === 'bull_off' ? <div><p>Begge har brukt 42 piler. Kast mot bull og velg hvem som kom nærmest. Begge må velge samme spiller.</p><div className="online-actions">{([game.player_one, game.player_two]).map((id) => <button key={id} type="button" disabled={busy} aria-pressed={(userId === game.player_one ? game.player_one_bull_vote : game.player_two_bull_vote) === id} onClick={() => void act('online_501_bull_vote', { match_id: game.id, expected_revision: game.revision, selected_winner: id })}>{id === game.player_one ? game.player_one_name : game.player_two_name}</button>)}</div></div>
                 : pendingVisit ? null : game.current_player === userId ? <><form className="online-entry" onSubmit={submitVisit}>
                   <p className="eyebrow">REGISTRER POENG</p><h2>Din tur</h2>
-                  <label>Totalsum · 0–180<input disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" required /></label>
+                  <label>Totalsum · 0–180<input ref={scoreInputRef} disabled={busy} value={total} onChange={(event) => editTotal(event.target.value)} inputMode="numeric" autoComplete="off" placeholder="0" required /></label>
                   <p aria-live="polite">{visitPreview}</p>
+                  <small>Mellomrom registrerer bust med valgt antall piler.</small>
                   <button className="primary-button" type="submit" disabled={busy || maxDarts <= 0}>Før poeng</button>
                   <div className="online-keypad" role="group" aria-label="Talltastatur for poeng">
                     {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => <button key={digit} type="button" disabled={busy} onClick={() => editTotal(`${total}${digit}`)}>{digit}</button>)}
                     <button type="button" disabled={busy} onClick={() => editTotal('')}>Tøm</button><button type="button" disabled={busy} onClick={() => editTotal(`${total}0`)}>0</button><button type="button" disabled={busy} aria-label="Slett siste siffer" onClick={() => editTotal(total.slice(0, -1))}>⌫</button>
                   </div>
                   <label>Piler brukt<select disabled={busy} value={selectedDarts} onChange={(event) => setDarts(Number(event.target.value))}>{[1, 2, 3].filter((count) => count <= maxDarts).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
-                  <label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label>
                   <label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label>
                 </form>
                 <details className="online-quick-options">
-                  <summary>Valg for piler, dobbel og bust</summary>
+                  <summary>Valg for piler og bust</summary>
                   <div>
                     <label>Piler brukt<select disabled={busy} value={selectedDarts} onChange={(event) => setDarts(Number(event.target.value))}>{[1, 2, 3].filter((count) => count <= maxDarts).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>
-                    <label><input disabled={busy} type="checkbox" checked={doubleOut} onChange={(event) => setDoubleOut(event.target.checked)} /> Siste pil var dobbel</label>
                     <label><input disabled={busy} type="checkbox" checked={bust} onChange={(event) => setBust(event.target.checked)} /> Registrer bust</label>
                   </div>
                 </details></>
@@ -490,5 +548,13 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
         }
       }}>Avbryt nettkampen</button>}
     </section></>}
+    {checkoutPrompt && game?.id === checkoutPrompt.matchId && game.revision === checkoutPrompt.revision && game.status === 'active' && game.current_player === userId
+      && <div className="score-edit-backdrop"><section className="score-edit-dialog checkout-prompt" role="dialog" aria-modal="true" aria-labelledby="online-checkout-prompt-title" onKeyDown={handleCheckoutKeyDown}>
+        <p className="eyebrow">UTGANG</p>
+        <h2 id="online-checkout-prompt-title">Hvor mange piler brukte du?</h2>
+        <p className="score-edit-note">Du sjekket ut på {checkoutPrompt.total}. Velg antall piler som ble brukt i turen, med siste pil på dobbel.</p>
+        <div className="checkout-prompt-options">{([1, 2, 3] as const).filter((count) => count <= maxDarts).map((count) => <button key={count} className="primary-button" type="button" autoFocus={count === 1} onClick={() => confirmCheckout(count)}>{count} {count === 1 ? 'pil' : 'piler'}</button>)}</div>
+        <div className="score-edit-actions"><button className="text-button" type="button" onClick={cancelCheckout}>Avbryt</button></div>
+      </section></div>}
   </section>
 }

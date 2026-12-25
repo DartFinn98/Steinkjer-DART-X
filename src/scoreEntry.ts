@@ -15,6 +15,6 @@ export function previewVisit(value: string, score: number, manualBust: boolean):
   return `${total} poeng · ${remaining} igjen`
 }
 
-export function needsCheckoutDeclaration(value: string, score: number | undefined, doubleOut: boolean, bust: boolean): boolean {
-  return score !== undefined && parseVisitTotal(value) === score && !doubleOut && !bust
+export function needsCheckoutDeclaration(value: string, score: number | undefined, bust: boolean): boolean {
+  return score !== undefined && parseVisitTotal(value) === score && !bust
 }

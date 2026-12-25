@@ -21,10 +21,10 @@ test('viser restpoeng, bust og mulig utgang uten å registrere turen', () => {
   assert.equal(previewVisit('1++', 40, false), null)
 })
 
-test('hurtigføring krever valg ved mulig utgang, men ikke ved vanlig tur', () => {
-  assert.equal(needsCheckoutDeclaration('20+20', 40, false, false), true)
-  assert.equal(needsCheckoutDeclaration('40', 40, true, false), false)
-  assert.equal(needsCheckoutDeclaration('40', 40, false, true), false)
-  assert.equal(needsCheckoutDeclaration('41', 40, false, false), false)
-  assert.equal(needsCheckoutDeclaration('40', undefined, false, false), false)
+test('utgang krever bekreftelse, men ikke ved bust eller vanlig tur', () => {
+  assert.equal(needsCheckoutDeclaration('20+20', 40, false), true)
+  assert.equal(needsCheckoutDeclaration('40', 40, true), false)
+  assert.equal(needsCheckoutDeclaration('41', 40, false), false)
+  assert.equal(needsCheckoutDeclaration('40', undefined, false), false)
+  assert.equal(needsCheckoutDeclaration('40+', 40, false), false)
 })

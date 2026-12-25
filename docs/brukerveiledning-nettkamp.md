@@ -11,12 +11,14 @@ Pågående nettkamper vises med spillernavn og stilling under **Live**, også fo
 1. Logg inn og åpne **Nettkamp** på begge enhetene.
 2. Den ene velger motstanderen under **Inviter til treningskamp**, velger kampformat og sender invitasjonen.
 3. Motstanderen åpner invitasjonen under **Dine nettkamper** og trykker **Godta**. Den som inviterte, starter første legg. Deretter bytter dere på å starte.
-4. Når det er din tur, skriver du totalsummen og antall piler du brukte. Ved poengfeltet ser du hva du vil ha igjen før du registrerer turen, eller om den blir bust. Merk av **Siste pil var dobbel** ved utgang og trykk **Før poeng**. Merk **Registrer bust** dersom turen var bust.
+4. Når det er din tur, skriver du totalsummen og antall piler du brukte. Ved poengfeltet ser du hva du vil ha igjen før du registrerer turen, eller om den blir bust. Trykk **Før poeng**. Ved utgang velger du antall piler du brukte i hele turen, der siste pil traff dobbel. Merk **Registrer bust** før du fører turen dersom den var bust.
 5. Motstanderen ser oppdatert stilling og fører sin tur. Oversikten oppdateres automatisk.
 
-På bred skjerm fører du totalsummen direkte på tavlen. Åpne **Valg for piler, dobbel og bust** under tavlen for å velge antall piler eller merke av for dobbel eller bust.
+På bred skjerm fører du totalsummen direkte på tavlen. Åpne **Valg for piler og bust** under tavlen for å velge antall piler eller merke av for bust.
 
 Ved bust beholdes stillingen fra før turen. Du kan angre din siste tur før motstanderen har ført eller bekreftet sluttresultatet. Etter 42 piler hver uten utgang kaster dere mot bull og velger begge spilleren som kom nærmest. Hvis dere velger forskjellig, må valget rettes før dere kan fortsette.
+
+Når det er din tur, kan du trykke mellomrom med fokus på poengfeltet eller siden for å registrere bust umiddelbart. Turen føres som 0 poeng med valgt antall piler, og motstanderen får turen. Velg riktig antall piler først; standard er tre, eller færre hvis færre enn tre gjenstår.
 
 I kampen vises hvem som har tur, når stillingen sist ble oppdatert og om forbindelsen er borte. Trykk **Slå på turlyd** for å høre et kort varsel når turen går over til deg. Lyd aktiveres bare på denne enheten mens nettkamp er åpen, og nettleseren eller enheten kan begrense lyd i bakgrunnen.
 
