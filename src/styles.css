@@ -1549,7 +1549,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .cricket-shell .topbar-actions .sign-out-button { border-color: #e4ba50; background: #f2ce67; color: #181309; }
 .cricket-shell .game-layout { max-width: 1380px; padding-top: 20px; }
 .cricket-scoreboard .game-heading { margin-bottom: 20px; border-bottom: 1px solid #d5a83366; }
-.cricket-scoreboard .game-heading h1 { color: #f4cf70; font-size: clamp(42px, 6vw, 76px); text-shadow: 0 2px 12px #d69c284d; }
+.cricket-scoreboard .game-heading h1 { color: #f4cf70; font-size: clamp(42px, 6vw, 76px); }
 .cricket-scoreboard .player-card { padding: 18px; border: 2px solid #c99b38; border-radius: 10px; box-shadow: 0 0 14px #dbab3733; }
 .site-themed .cricket-scoreboard .player-card:not(.has-custom-colors) {
   --ink: #fffaf0;
