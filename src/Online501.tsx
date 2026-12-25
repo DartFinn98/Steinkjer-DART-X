@@ -304,7 +304,10 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
 
   return <section className={`online-page${boardColors ? ' is-custom' : ''}${game ? ' has-selected-match' : ''}`} style={boardStyle}>
     {!game && <>
-    <div className="online-heading"><p className="eyebrow">SPILL SAMMEN PÅ NETT</p><h1>Nettkamp<span className="title-period">.</span></h1><p>Inviter en spiller til 501. Begge må være innlogget, og hver spiller fører bare sin egen tur. Pågående kamper vises med navn og stilling under Live, også for besøkende.</p></div>
+    <div className="online-heading">
+      <div className="online-lobby-brand" aria-hidden="true"><img src="/logo.png" alt="" /><span>STEINKJER DART-X</span></div>
+      <p className="eyebrow">SPILL SAMMEN PÅ NETT</p><h1>Nettkamp<span className="title-period">.</span></h1><p>Inviter en spiller til 501. Begge må være innlogget, og hver spiller fører bare sin egen tur. Pågående kamper vises med navn og stilling under Live, også for besøkende.</p>
+    </div>
     <details className="online-panel">
       <summary>Slik spiller dere på nett</summary>
       <ol>
