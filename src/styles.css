@@ -1537,19 +1537,28 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
   .five-wheel.is-spinning { transition: none; }
 }
 
-.cricket-scoreboard .game-heading { margin-bottom: 20px; }
-.cricket-scoreboard .game-heading h1 { font-size: clamp(42px, 6vw, 66px); }
-.cricket-scoreboard .player-card { padding: 18px; border-radius: 8px; }
+.site-themed.cricket-shell {
+  padding-right: max(4vw, env(safe-area-inset-right));
+  padding-left: max(4vw, env(safe-area-inset-left));
+  background: #080706 url('/cricket-background.svg') center top / max(100%, 900px) auto no-repeat;
+}
+.cricket-shell .topbar { border-bottom: 2px solid #d5a833; border-radius: 0 0 16px 16px; background: #080807e8; box-shadow: 0 5px 16px #dbab3733; }
+.cricket-shell .brand, .cricket-shell .brand-dot { color: #f2ce67; }
+.cricket-shell .topbar-actions .sign-out-button { border-color: #e4ba50; background: #f2ce67; color: #181309; }
+.cricket-shell .game-layout { max-width: 1380px; padding-top: 20px; }
+.cricket-scoreboard .game-heading { margin-bottom: 20px; border-bottom: 1px solid #d5a83366; }
+.cricket-scoreboard .game-heading h1 { color: #f4cf70; font-size: clamp(42px, 6vw, 76px); text-shadow: 0 2px 12px #d69c284d; }
+.cricket-scoreboard .player-card { padding: 18px; border: 2px solid #c99b38; border-radius: 10px; box-shadow: 0 0 14px #dbab3733; }
 .site-themed .cricket-scoreboard .player-card:not(.has-custom-colors) {
   --ink: #fffaf0;
   --muted: #d7cdb5;
   --green: #f2ce67;
   --orange: #f2ce67;
-  --line: #6d5b36;
-  background: linear-gradient(150deg, #262219, #151512);
+  --line: #9c752d;
+  background: linear-gradient(150deg, #11100d, #050505);
   color: var(--ink);
 }
-.cricket-scoreboard .player-card.is-active { border-color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+.cricket-scoreboard .player-card.is-active { border-color: #ffe08a; box-shadow: inset 0 0 0 1px #ffe08a, 0 0 18px #e1b34366; }
 .cricket-scoreboard .player-card-top { flex-wrap: wrap; align-items: flex-start; }
 .cricket-scoreboard .player-name-wrap h2 { overflow: visible; font-size: clamp(17px, 2vw, 25px); white-space: normal; overflow-wrap: anywhere; }
 .cricket-scoreboard .turn-tag, .cricket-scoreboard .winner-tag { font-weight: 800; }
@@ -1561,12 +1570,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .cricket-scoreboard .cricket-mark > span { min-height: 0; border: 0; font-size: 27px; }
 .cricket-scoreboard .cricket-mark small { justify-self: end; color: var(--green); font: 700 9px var(--mono); }
 .cricket-scoreboard .legs-progress { margin: 0 0 12px; }
-.cricket-scoreboard .score-entry { min-width: 0; padding: 18px; border-radius: 8px; }
+.site-themed .cricket-scoreboard :is(.score-entry, .dart-history-panel, .winner-banner) { min-width: 0; border: 2px solid #c99b38; border-radius: 10px; background: #0c0b09f5; box-shadow: 0 0 15px #dbab3733; }
+.cricket-scoreboard .score-entry { padding: 18px; }
 .cricket-scoreboard .entry-title h2 { overflow-wrap: anywhere; }
-.cricket-scoreboard .cricket-darts > div { border-radius: 5px; }
-.cricket-scoreboard .cricket-target-row > strong { border-radius: 5px; }
-.cricket-scoreboard .cricket-target-row button, .cricket-scoreboard .cricket-entry-actions button { border-radius: 5px; }
+.cricket-scoreboard .cricket-darts > div { border: 1px solid #c99b38; border-radius: 5px; }
+.cricket-scoreboard .cricket-target-row > strong { border: 1px solid #c99b38; border-radius: 5px; }
+.cricket-scoreboard .cricket-target-row button, .cricket-scoreboard .cricket-entry-actions button { border: 1px solid #c99b38; border-radius: 5px; color: #fff7e2; }
+.cricket-scoreboard .cricket-target-row button:hover, .cricket-scoreboard .cricket-entry-actions button:hover:not(:disabled) { background: #f2ce67; color: #19150c; }
 .cricket-scoreboard .dart-history-panel { margin-top: 12px; border-radius: 8px; }
+@media (min-width: 1100px) {
+  .cricket-scoreboard .game-heading { position: relative; min-height: 104px; align-items: center; }
+  .cricket-scoreboard .game-heading .eyebrow { margin: 0; }
+  .cricket-scoreboard .game-heading h1 { position: absolute; top: 50%; left: 50%; margin: 0; transform: translate(-50%, -50%); }
+}
 @media (min-width: 1000px) {
   .cricket-two-players .game-body { display: block; }
   .cricket-two-players .game-main-column { grid-template-columns: minmax(0, 1fr) minmax(260px, .85fr) minmax(0, 1fr); align-items: start; }

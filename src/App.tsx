@@ -21,7 +21,7 @@ import { GameSelection } from './GameSelection'
 import { Online501 } from './Online501'
 import XScoore from './x-scoore/App'
 import type { GameMode } from './GameSelection'
-import { contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePlayerColors, uniquePlayerColors } from './scoreboardColors'
+import { boardColorsForGame, contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePlayerColors, uniquePlayerColors } from './scoreboardColors'
 import type { ColorPair, ScoreboardColors } from './scoreboardColors'
 import { addCricketDart, applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
@@ -3336,14 +3336,15 @@ function App() {
   }
 
   const isGameHome = appSection === 'scoreboard' && players.length === 0 && !showGameSetup
+  const isCricketScoreboard = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing' && gameMode === 'cricket'
   const activeBoardColors = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing'
-    && gameMode !== 'stein5kamp' && gameMode !== 'steinkjerduell' ? scoreboardColors.board : null
+    ? boardColorsForGame(gameMode, scoreboardColors.board) : null
   const boardStyle = activeBoardColors
     ? { '--board-background': activeBoardColors.background, '--board-text': activeBoardColors.text } as CSSProperties
     : undefined
 
   return (
-    <main className={`app-shell site-themed${isGameHome ? ' home-shell' : ''}${activeBoardColors ? ' scoreboard-custom' : ''}`} style={boardStyle}>
+    <main className={`app-shell site-themed${isGameHome ? ' home-shell' : ''}${activeBoardColors ? ' scoreboard-custom' : ''}${isCricketScoreboard ? ' cricket-shell' : ''}`} style={boardStyle}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="Steinkjer DART-X, tilbake til start" onClick={(event) => { event.preventDefault(); setAppSection('scoreboard'); newGame() }}>
           <img className="brand-logo" src="/logo.png" alt="" />
@@ -3646,7 +3647,7 @@ function App() {
             </div>}
             <section className="scoreboard-color-settings" aria-labelledby="scoreboard-color-title">
               <h3 id="scoreboard-color-title">Farger på poengtavlen</h3>
-              <p>Spillerkortet følger den tilknyttede spillerprofilen i trening og turnering. Tavlefargene brukes når du er innlogget på enheten.</p>
+              <p>Spillerkortet følger den tilknyttede spillerprofilen i trening og turnering. Tavlefargene brukes når du er innlogget på enheten. Cricket bruker sin egen svarte og gylne bakgrunn, men beholder spillerkortfargene.</p>
               {!linkedPlayerId && <p>Knytt kontoen til en spillerprofil for å vise spillerkortfargene dine.</p>}
               <form onSubmit={(event) => {
                 event.preventDefault()

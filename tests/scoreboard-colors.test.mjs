@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { contrastRatio, resolvePlayerColors, uniquePlayerColors } from '../src/scoreboardColors.ts'
+import { boardColorsForGame, contrastRatio, resolvePlayerColors, uniquePlayerColors } from '../src/scoreboardColors.ts'
+
+test('Cricket bruker eget tema uten å endre tavlefargene i 501 og 121', () => {
+  const colors = { background: '#ffffff', text: '#000000' }
+  assert.equal(boardColorsForGame('cricket', colors), null)
+  assert.deepEqual(boardColorsForGame('501', colors), colors)
+  assert.deepEqual(boardColorsForGame('121', colors), colors)
+  assert.equal(boardColorsForGame('501', null), null)
+})
 
 test('kontrastvarsling skiller lesbare og uleselige fargekombinasjoner', () => {
   assert.equal(contrastRatio({ background: '#000000', text: '#ffffff' }), 21)

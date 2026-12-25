@@ -1,3 +1,5 @@
+import type { GameMode } from './GameSelection'
+
 export type ColorPair = { background: string; text: string }
 
 export type ScoreboardColors = {
@@ -6,6 +8,10 @@ export type ScoreboardColors = {
 }
 
 export const DEFAULT_SCOREBOARD_COLORS: ScoreboardColors = { player: null, board: null }
+
+export function boardColorsForGame(mode: GameMode, colors: ColorPair | null): ColorPair | null {
+  return mode === 'cricket' || mode === 'stein5kamp' || mode === 'steinkjerduell' ? null : colors
+}
 
 export function contrastRatio({ background, text }: ColorPair): number {
   const luminance = (color: string) => {
