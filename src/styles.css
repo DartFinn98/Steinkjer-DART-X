@@ -1611,6 +1611,97 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
   .cricket-scoreboard .player-grid:not(.players-1) { grid-template-columns: minmax(0, 1fr); }
 }
 
+.site-themed.gold-scoreboard-shell {
+  padding-right: max(4vw, env(safe-area-inset-right));
+  padding-left: max(4vw, env(safe-area-inset-left));
+  background-color: var(--board-background, #050505);
+  background-image: linear-gradient(#03030322, #03030355), url('/scoreboard-background.svg');
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.site-themed.bull-off-shell {
+  padding-right: max(4vw, env(safe-area-inset-right));
+  padding-left: max(4vw, env(safe-area-inset-left));
+  background-color: #050505;
+  background-image: linear-gradient(#03030322, #03030355), url('/bull-off-background.svg');
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.gold-scoreboard-shell .topbar { border-bottom: 2px solid #d5a833; background: #080807e8; box-shadow: 0 5px 16px #dbab3733; }
+.bull-off-shell .topbar { border-bottom: 2px solid #d5a833; background: #080807e8; box-shadow: 0 5px 16px #dbab3733; }
+.gold-scoreboard-shell .brand, .gold-scoreboard-shell .brand-dot { color: #f2ce67; }
+.bull-off-shell .brand, .bull-off-shell .brand-dot { color: #f2ce67; }
+.gold-scoreboard-shell .topbar-actions .sign-out-button { border-color: #e4ba50; background: #f2ce67; color: #181309; }
+.bull-off-shell .topbar-actions .sign-out-button { border-color: #e4ba50; background: #f2ce67; color: #181309; }
+.gold-scoreboard-shell .game-layout { max-width: 1380px; padding-top: 20px; }
+.gold-scoreboard-shell .game-heading { margin-bottom: 20px; border-bottom: 1px solid #d5a83366; }
+.gold-scoreboard-shell .game-heading h1 { color: #f4cf70; text-shadow: 0 2px 12px #d69c284d; }
+.gold-scoreboard-shell .game-layout .player-card:not(.has-custom-colors) {
+  --ink: #fffaf0;
+  --muted: #d7cdb5;
+  --green: #f2ce67;
+  --orange: #f2ce67;
+  --line: #9c752d;
+  border: 2px solid #c99b38;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #11100d, #050505);
+  color: #fffaf0;
+  box-shadow: 0 0 16px #dbab3733;
+}
+.gold-scoreboard-shell .game-layout .player-card.is-active:not(.has-custom-colors) { border-color: #ffe08a; box-shadow: inset 0 0 0 1px #ffe08a, 0 0 18px #e1b34366; }
+.gold-scoreboard-shell .game-layout .player-card:nth-child(2):not(.has-custom-colors) { background: linear-gradient(150deg, #10131a, #050607); }
+.gold-scoreboard-shell .game-layout :is(.score-entry, .dart-history-panel, .winner-banner) {
+  border: 2px solid #c99b38;
+  border-radius: 10px;
+  background: #0c0b09f5;
+  color: #fffaf0;
+  box-shadow: 0 0 15px #dbab3733;
+}
+.gold-scoreboard-shell .game-layout .dart-history-entry { border-color: #9c752d; background: #15130e; color: #fffaf0; }
+.gold-scoreboard-shell .game-layout .dart-history-entry.is-empty { background: transparent; }
+.gold-scoreboard-shell .game-layout .dart-history-entry > strong,
+.gold-scoreboard-shell .game-layout .dart-history-heading > span { color: #f2ce67; }
+.gold-scoreboard-shell .game-layout .manual-score-preview { border-color: #9c752d; background: #15130e; color: #fff3cc; }
+.gold-scoreboard-shell .game-layout .score-entry .eyebrow,
+.gold-scoreboard-shell .game-layout .score-entry h2,
+.gold-scoreboard-shell .game-layout .score-entry .quick-key-hint { color: #f7e8ba; }
+.gold-scoreboard-shell .game-layout .tournament-keypad button,
+.gold-scoreboard-shell .game-layout .tournament-options-toggle,
+.gold-scoreboard-shell .game-layout .manual-score-input button {
+  border-color: #b98a2d;
+  background: #11100d;
+  color: #fff3cc;
+}
+.gold-scoreboard-shell .game-layout .tournament-keypad button:hover,
+.gold-scoreboard-shell .game-layout .manual-score-input button:hover { background: #3a2d13; }
+.gold-scoreboard-shell .game-layout .player-stats { border-color: #ffffff33; }
+.gold-scoreboard-shell .game-layout .player-stats strong { color: #ffdf73; }
+.gold-scoreboard-shell .game-layout .player-stats span,
+.gold-scoreboard-shell .game-layout .score-edit-cue,
+.gold-scoreboard-shell .game-layout .legs-progress > span,
+.gold-scoreboard-shell .game-layout .player-card-bottom { color: #d2c8ae; }
+.gold-scoreboard-shell .game-layout .last-visit { color: #ffdf73; }
+.gold-scoreboard-shell .tournament-legs-score { border: 1px solid #c99b38; background: #0c0b09f5; }
+.gold-scoreboard-shell .tournament-legs-score > span { color: #d7cdb5; }
+.gold-scoreboard-shell .tournament-legs-score strong { color: #fffaf0; }
+.gold-scoreboard-shell .game-layout :is(.checkout-hint, .tournament-referee-banner, .bull-trigger, .next-match-card) { border-color: #9c752d; background: #15130e; color: #fffaf0; }
+.bull-off-shell .bull-off-layout { max-width: 1380px; }
+.bull-off-shell .bull-off-copy { padding-bottom: 0; }
+.bull-off-shell .bull-off-copy h1 { color: #f4cf70; font-size: clamp(72px, 12vw, 164px); text-shadow: 0 2px 18px #d69c284d; }
+.bull-off-shell .bull-off-copy .intro { max-width: 520px; color: #f3ead4; }
+.bull-off-shell .bull-off-copy .rules-line { color: #d2c8ae; }
+.bull-off-shell .bull-off-copy .rules-line span { color: #f2ce67; }
+.bull-off-shell .bull-off-copy .rules-line i { background: #f2ce67; }
+.site-themed.bull-off-shell .bull-off-panel { border: 2px solid #c99b38; border-radius: 10px; background: #0c0b09f5; color: #fffaf0; box-shadow: 0 0 18px #dbab3733; }
+.bull-off-shell .bull-off-panel .panel-heading { border-color: #9c752d; }
+.bull-off-shell .bull-off-panel .panel-heading h2 { color: #fffaf0; }
+@media (max-width: 600px) {
+  .site-themed.gold-scoreboard-shell { padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
+  .site-themed.bull-off-shell { padding-right: max(12px, env(safe-area-inset-right)); padding-left: max(12px, env(safe-area-inset-left)); }
+}
+
 @media print {
   body { min-width: 0; min-height: 0; background: #fff; }
   .site-themed { --paper: #fff; --ink: #111; --muted: #444; --green: #111; --green-dark: #111; --line: #aaa; color: #111; background: #fff; }

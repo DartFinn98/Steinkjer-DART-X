@@ -3338,6 +3338,8 @@ function App() {
 
   const isGameHome = appSection === 'scoreboard' && players.length === 0 && !showGameSetup
   const isCricketScoreboard = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing' && gameMode === 'cricket'
+  const isGoldScoreboard = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing' && (gameMode === '501' || Boolean(activeTournamentMatch))
+  const isBullOffScreen = appSection === 'scoreboard' && players.length > 0 && (gamePhase === 'bull-off' || gamePhase === 'leg-bull-off')
   const activeBoardColors = appSection === 'scoreboard' && players.length > 0 && gamePhase === 'playing'
     ? boardColorsForGame(gameMode, scoreboardColors.board) : null
   const boardStyle = activeBoardColors
@@ -3345,7 +3347,7 @@ function App() {
     : undefined
 
   return (
-    <main className={`app-shell site-themed${isGameHome ? ' home-shell' : ''}${activeBoardColors ? ' scoreboard-custom' : ''}${isCricketScoreboard ? ' cricket-shell' : ''}`} style={boardStyle}>
+    <main className={`app-shell site-themed${isGameHome ? ' home-shell' : ''}${activeBoardColors ? ' scoreboard-custom' : ''}${isCricketScoreboard ? ' cricket-shell' : ''}${isGoldScoreboard ? ' gold-scoreboard-shell' : ''}${isBullOffScreen ? ' bull-off-shell' : ''}`} style={boardStyle}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="Steinkjer DART-X, tilbake til start" onClick={(event) => { event.preventDefault(); setAppSection('scoreboard'); newGame() }}>
           <img className="brand-logo" src="/logo.png" alt="" />
