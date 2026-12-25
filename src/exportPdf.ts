@@ -24,7 +24,7 @@ export function exportTournamentPdf(tournament: ClubTournament, dateLabel: strin
   const names = new Map(tournament.participants.map((participant) => [participant.signupId, participant.playerName]))
   const name = (signupId: string | null) => escapeHtml(signupId ? names.get(signupId) ?? '?' : 'Walkover')
   const result = (match: TournamentMatch) => match.winnerSignupId && match.playerOneLegs !== null && match.playerTwoLegs !== null
-    ? `${match.playerOneLegs} – ${match.playerTwoLegs}`
+    ? `${match.playerOneLegs} – ${match.playerTwoLegs}${match.walkover ? ' (walkover)' : ''}`
     : ''
   const matchRows = (matches: TournamentMatch[]) => matches.map((match) =>
     `<tr><td>${name(match.playerOneSignupId)} – ${name(match.playerTwoSignupId)}</td><td>Best av ${match.bestOfLegs}</td><td>${result(match) || 'Ikke spilt'}</td><td>${match.winnerSignupId ? name(match.winnerSignupId) : ''}</td></tr>`).join('')

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId } from '../src/tournament.ts'
+import { drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchCourtNumber, getTournamentMatchRefereeSignupId, placeTournamentPlayer, setTournamentWalkover, undoTournamentWalkover, updateTournamentMatchResult } from '../src/tournament.ts'
 
 const participant = (signupId, poolNumber, availability = 'ready') => ({
   signupId, playerName: signupId, poolNumber, availability, seed: null, advances: false,
@@ -147,6 +147,81 @@ test('tre spillere møter hverandre to ganger i samme pulje', () => {
   assert.equal(drawn.matches.length, 6)
   assert.equal(drawn.matches.filter((item) => item.poolMeeting === 1).length, 3)
   assert.equal(drawn.matches.filter((item) => item.poolMeeting === 2).length, 3)
+})
+
+test('spillere er klare ved trekking, men pause og ikke møtt hindrer kampstart', () => {
+  const signups = ['a', 'b', 'c'].map((id) => ({ id, playerName: id }))
+  const drawn = drawClubPools('2026-01-01', signups, new Map())
+  assert.ok(drawn.participants.every((player) => player.availability === 'ready' && player.readySince === drawn.createdAt))
+  assert.equal(getAvailableTournamentMatchesForCourt(drawn, 1).length, 6)
+  assert.ok(getNextTournamentMatchForCourt(drawn, 1, 1))
+
+  const player = drawn.participants[0]
+  for (const status of ['pause', 'not-arrived']) {
+    player.availability = status
+    const available = getAvailableTournamentMatchesForCourt(drawn, 1)
+    assert.equal(available.length, 2)
+    assert.ok(available.every((game) => game.playerOneSignupId !== player.signupId && game.playerTwoSignupId !== player.signupId))
+  }
+})
+
+test('spiller kan flyttes etter start uten å miste andre spilleres resultater', () => {
+  const drawn = drawClubPools('2026-01-01', 'abcdefgh'.split('').map((id) => ({ id, playerName: id })), new Map())
+  const sourcePlayers = drawn.participants.filter((player) => player.poolNumber === 1)
+  const moved = sourcePlayers[0]
+  const theirMatch = drawn.matches.find((game) => game.poolNumber === 1 && (game.playerOneSignupId === moved.signupId || game.playerTwoSignupId === moved.signupId))
+  const otherMatch = drawn.matches.find((game) => game.poolNumber === 1 && game.playerOneSignupId !== moved.signupId && game.playerTwoSignupId !== moved.signupId)
+  const played = updateTournamentMatchResult(updateTournamentMatchResult(drawn, theirMatch.id, 2, 0), otherMatch.id, 2, 1)
+  const changed = placeTournamentPlayer(played, { id: moved.signupId, playerName: moved.playerName }, 2)
+  assert.equal(changed.participants.find((player) => player.signupId === moved.signupId).poolNumber, 2)
+  assert.equal(changed.matches.some((game) => game.id === theirMatch.id), false)
+  assert.deepEqual(changed.matches.find((game) => game.id === otherMatch.id), played.matches.find((game) => game.id === otherMatch.id))
+  assert.equal(changed.matches.filter((game) => game.poolNumber === 1).length, 6)
+  assert.equal(changed.matches.filter((game) => game.poolNumber === 2 && (game.playerOneSignupId === moved.signupId || game.playerTwoSignupId === moved.signupId)).length, 4)
+})
+
+test('ny spiller gir nye kamper, mens tidligere returoppgjør beholdes', () => {
+  const drawn = drawClubPools('2026-01-01', 'abc'.split('').map((id) => ({ id, playerName: id })), new Map())
+  const returnGame = drawn.matches.find((game) => game.poolMeeting === 2)
+  const played = updateTournamentMatchResult(drawn, returnGame.id, 2, 0)
+  const changed = placeTournamentPlayer(played, { id: 'd', playerName: 'd' }, 1)
+  assert.equal(changed.participants.find((player) => player.signupId === 'd').availability, 'ready')
+  assert.equal(changed.matches.filter((game) => game.playerOneSignupId === 'd' || game.playerTwoSignupId === 'd').length, 3)
+  assert.deepEqual(changed.matches.find((game) => game.id === returnGame.id), played.matches.find((game) => game.id === returnGame.id))
+  assert.equal(changed.matches.length, 7)
+})
+
+test('flytting sperres ved pågående kamp, låst nettresultat eller startet cup', () => {
+  const drawn = drawClubPools('2026-01-01', 'abcdefgh'.split('').map((id) => ({ id, playerName: id })), new Map())
+  const player = drawn.participants.find((item) => item.poolNumber === 1)
+  const game = drawn.matches.find((item) => item.playerOneSignupId === player.signupId || item.playerTwoSignupId === player.signupId)
+  game.inProgress = { courtNumber: 1 }
+  assert.throws(() => placeTournamentPlayer(drawn, { id: player.signupId, playerName: player.playerName }, 2), /pågående/)
+  delete game.inProgress
+  game.onlineResultId = 'online'
+  assert.throws(() => placeTournamentPlayer(drawn, { id: player.signupId, playerName: player.playerName }, 2), /nettkamp/)
+  delete game.onlineResultId
+  drawn.cupRound = 1
+  assert.throws(() => placeTournamentPlayer(drawn, { id: player.signupId, playerName: player.playerName }, 2), /cup/)
+})
+
+test('walkover registrerer og kan angre seier med riktig leggresultat', () => {
+  const drawn = drawClubPools('2026-01-01', 'abc'.split('').map((id) => ({ id, playerName: id })), new Map())
+  const game = drawn.matches[0]
+  const result = setTournamentWalkover(drawn, game.id, game.playerTwoSignupId)
+  const saved = result.matches.find((item) => item.id === game.id)
+  assert.deepEqual([saved.playerOneLegs, saved.playerTwoLegs, saved.winnerSignupId, saved.walkover], [0, 2, game.playerTwoSignupId, true])
+  assert.equal(getPoolStandings(result, 1).find((player) => player.signupId === game.playerTwoSignupId).wins, 1)
+  assert.throws(() => setTournamentWalkover(result, game.id, game.playerOneSignupId), /Walkover/)
+  const undone = undoTournamentWalkover(result, game.id).matches.find((item) => item.id === game.id)
+  assert.equal(undone.winnerSignupId, null)
+  assert.equal(undone.walkover, undefined)
+  game.inProgress = { courtNumber: 1 }
+  const activeResult = setTournamentWalkover(drawn, game.id, game.playerOneSignupId).matches.find((item) => item.id === game.id)
+  assert.equal(activeResult.inProgress, undefined)
+  assert.equal(activeResult.walkover, true)
+  game.inProgress = { onlineMatchId: 'online' }
+  assert.throws(() => setTournamentWalkover(drawn, game.id, game.playerOneSignupId), /nettkamp/)
 })
 
 test('flere enn tjue spillere fordeles jevnt på høyst fem puljer', () => {

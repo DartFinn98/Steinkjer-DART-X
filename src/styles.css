@@ -181,6 +181,18 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .tournament-court-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 7px; }
 .tournament-pool-court { margin: 8px 0; }
 .tournament-pool-court select { max-width: 180px; }
+.tournament-pool-admin { margin: 10px 0; padding: 10px; border: 1px solid var(--line); }
+.tournament-pool-admin summary { color: var(--green); font-weight: 700; cursor: pointer; }
+.tournament-pool-admin[open] > * + * { margin-top: 9px; }
+.tournament-pool-admin form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.tournament-pool-admin form label { display: grid; gap: 4px; }
+.tournament-pool-admin input, .tournament-pool-admin select { max-width: 100%; min-height: 40px; padding: 6px; border: 1px solid var(--line); background: #fffefa; color: var(--ink); }
+.tournament-pool-admin button { min-height: 40px; padding: 6px 10px; border: 1px solid var(--green); background: transparent; color: var(--green); cursor: pointer; }
+.tournament-pool-admin small { display: block; color: var(--muted); line-height: 1.5; }
+.tournament-pool-admin .tournament-result-confirm span { font-size: 13px; line-height: 1.5; }
+.tournament-walkover-controls button { min-height: 40px; }
+.tournament-walkover-controls .tournament-result-confirm span { font-size: 12px; }
+.tournament-walkover-controls select { min-height: 40px; max-width: 100%; }
 .tournament-day-queue { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tournament-queue-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tournament-queue-heading > span { color: var(--muted); font: 8px var(--mono); letter-spacing: .4px; text-align: right; }

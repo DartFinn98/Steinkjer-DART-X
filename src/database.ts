@@ -221,6 +221,7 @@ export type TournamentMatch = {
   playerOneLegs: number | null
   playerTwoLegs: number | null
   winnerSignupId: string | null
+  walkover?: boolean
   onlineResultId?: string
   refereeSignupId?: string
   courtNumber?: 1 | 2 | 3 | 4 | 5
@@ -637,7 +638,7 @@ export async function deleteClubSignup(signupId: string): Promise<void> {
   await cacheClubSignups(signups.filter((signup) => signup.id !== signupId))
 }
 
-export async function addAdminGuestSignup(eventDate: string, playerName: string): Promise<void> {
+export async function addAdminGuestSignup(eventDate: string, playerName: string): Promise<ClubSignup> {
   if (!supabase) throw new Error('Supabase er ikke konfigurert.')
   if (!navigator.onLine) throw new Error('Du må være på nett for å legge til en gjestepåmelding.')
   const normalizedName = playerName.trim().replace(/\s+/g, ' ')
@@ -669,6 +670,7 @@ export async function addAdminGuestSignup(eventDate: string, playerName: string)
   }
   const signups = await loadLocalClubSignups()
   await cacheClubSignups([...signups.filter((item) => item.id !== signup.id), signup])
+  return signup
 }
 
 export async function updateClubSignup(signupId: string, eventDate: string, playerName: string): Promise<void> {
@@ -979,18 +981,35 @@ export async function updateTournamentParticipantAvailability(
   return mapClubTournamentRow(row as ClubTournamentRow)
 }
 
-export async function saveClubTournament(tournament: ClubTournament): Promise<void> {
+export async function saveClubTournament(tournament: ClubTournament): Promise<ClubTournament> {
   if (!supabase) throw new Error('Supabase er ikke konfigurert.')
   if (!navigator.onLine) throw new Error('Du må være på nett for å lagre turneringen.')
-  const { error } = await supabase.from('club_tournaments').upsert({
+  const { data, error } = await supabase.from('club_tournaments').upsert({
     event_date: tournament.eventDate,
     participants: tournament.participants,
     matches: tournament.matches,
     pool_courts: tournament.poolCourts ?? {},
     cup_round: tournament.cupRound,
     updated_at: new Date().toISOString(),
-  }, { onConflict: 'event_date' })
+  }, { onConflict: 'event_date' }).select('*').single()
   if (error) throw error
+  if (!data) throw new Error('Supabase returnerte ikke den lagrede turneringen.')
+  return mapClubTournamentRow(data as ClubTournamentRow)
+}
+
+export async function saveTournamentChanges(previous: ClubTournament, updated: ClubTournament): Promise<ClubTournament> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  if (!navigator.onLine) throw new Error('Du må være på nett for å endre turneringen.')
+  const updatedAt = new Date(Math.max(Date.now(), Date.parse(previous.updatedAt) + 1)).toISOString()
+  const { data, error } = await supabase.from('club_tournaments').update({
+    participants: updated.participants,
+    matches: updated.matches,
+    cup_round: updated.cupRound,
+    updated_at: updatedAt,
+  }).eq('event_date', previous.eventDate).eq('updated_at', previous.updatedAt).select('*').maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('Turneringen er endret av en annen bruker. Oppdater oversikten og prøv igjen.')
+  return mapClubTournamentRow(data as ClubTournamentRow)
 }
 
 export async function deleteClubTournament(eventDate: string): Promise<void> {

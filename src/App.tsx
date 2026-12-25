@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { getCheckoutHint } from './checkout'
 import { parseVisitTotal, previewVisit } from './scoreEntry'
-import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
+import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentChanges, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
 import type { ClubAdmin, ClubDocument, ClubSignup, ClubTournament, PendingSyncIssue, SavedData, TournamentGameHistory, TournamentMatch, TournamentMatchProgress, TournamentGamePlayer } from './database'
 import { supabase } from './supabase'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
@@ -25,7 +25,7 @@ import { boardColorsForGame, contrastRatio, DEFAULT_SCOREBOARD_COLORS, resolvePl
 import type { ColorPair, ScoreboardColors } from './scoreboardColors'
 import { addCricketDart, applyCricketVisit, CRICKET_TARGETS, hasWonCricket } from './cricket'
 import type { CricketDart, CricketMarks } from './cricket'
-import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, setTournamentAdvancement } from './tournament'
+import { createNextCupRound, drawClubPools, getActiveTournamentRefereeSignupIds, getAvailableTournamentMatchCourt, getAvailableTournamentMatchesForCourt, getBusyTournamentSignupIds, getNextTournamentMatchForCourt, getPoolStandings, getTournamentMatchRefereeSignupId, placeTournamentPlayer, setTournamentAdvancement, setTournamentWalkover, undoTournamentWalkover, updateTournamentMatchResult } from './tournament'
 
 type DartInputs = [string, string, string]
 type ScoredDart = { points: number; isDouble: boolean; target: number | null; marks: number }
@@ -231,6 +231,54 @@ function FiveKampStartOrder({ names, onOrderChange }: { names: string[]; onOrder
   </fieldset>
 }
 
+type PoolAdminControlsProps = {
+  tournament: ClubTournament
+  poolNumber: number
+  signups: ClubSignup[]
+  busy: boolean
+  onPlacePlayer: (poolNumber: number, signupId: string | null, newName: string) => Promise<boolean>
+}
+
+function PoolAdminControls({ tournament, poolNumber, signups, busy, onPlacePlayer }: PoolAdminControlsProps) {
+  const [signupId, setSignupId] = useState('')
+  const [newName, setNewName] = useState('')
+  const [confirmMove, setConfirmMove] = useState(false)
+  const candidates = [
+    ...tournament.participants.filter((participant) => participant.poolNumber !== poolNumber)
+      .map((participant) => ({ id: participant.signupId, playerName: participant.playerName, pool: participant.poolNumber })),
+    ...signups.filter((signup) => !tournament.participants.some((participant) => participant.signupId === signup.id))
+      .map((signup) => ({ id: signup.id, playerName: signup.playerName, pool: null })),
+  ]
+  const selected = candidates.find((candidate) => candidate.id === signupId)
+  const completedCount = selected?.pool === null ? 0 : tournament.matches.filter((match) =>
+    match.phase === 'pool' && match.winnerSignupId
+      && (match.playerOneSignupId === selected?.id || match.playerTwoSignupId === selected?.id)).length
+  return <details className="tournament-pool-admin">
+    <summary>Administrer spillere i pulje {poolNumber}</summary>
+    <label className="tournament-board-select"><span>VELG PÅMELDT SPILLER ELLER SPILLER FRA ANNEN PULJE</span>
+      <select value={signupId} disabled={busy} onChange={(event) => { setSignupId(event.target.value); setConfirmMove(false) }}>
+        <option value="">Velg spiller</option>
+        {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.playerName} · {candidate.pool === null ? 'ikke i pulje' : `pulje ${candidate.pool}`}</option>)}
+      </select>
+    </label>
+    {selected && (confirmMove
+      ? <div className="tournament-result-confirm" role="alert">
+        <span>Flytte {selected.playerName} til pulje {poolNumber}? {completedCount} registrerte resultater med spilleren i gammel pulje slettes permanent. Andre spilleres resultater beholdes.</span>
+        <button type="button" disabled={busy} onClick={() => void onPlacePlayer(poolNumber, signupId, '').then((ok) => { if (ok) { setSignupId(''); setConfirmMove(false) } })}>Ja, flytt spiller</button>
+        <button type="button" disabled={busy} onClick={() => setConfirmMove(false)}>Avbryt</button>
+      </div>
+      : <button type="button" disabled={busy} onClick={() => {
+        if (selected.pool !== null) setConfirmMove(true)
+        else void onPlacePlayer(poolNumber, signupId, '').then((ok) => { if (ok) setSignupId('') })
+      }}>{selected.pool === null ? 'Legg til i puljen' : 'Flytt til puljen'}</button>)}
+    <form onSubmit={(event) => { event.preventDefault(); void onPlacePlayer(poolNumber, null, newName).then((ok) => { if (ok) setNewName('') }) }}>
+      <label><span>NY SPILLER</span><input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={24} required placeholder="Spillerens navn" disabled={busy} /></label>
+      <button type="submit" disabled={busy || !newName.trim()}>Legg til ny spiller</button>
+    </form>
+    <small>Spilte kamper mellom andre spillere beholdes selv om antall møter kan bli ulikt.</small>
+  </details>
+}
+
 type TournamentBoardProps = {
   tournament: ClubTournament | null
   eventDate: string
@@ -252,6 +300,8 @@ type TournamentBoardProps = {
   onPlayMatch: (match: TournamentMatch, courtNumber?: CourtNumber) => void
   onCorrectResult: (match: TournamentMatch, playerOneLegs: number, playerTwoLegs: number) => Promise<boolean>
   onUndoResult: (match: TournamentMatch) => Promise<boolean>
+  onWalkover: (match: TournamentMatch, winnerId: string) => Promise<boolean>
+  onPlacePlayer: (poolNumber: number, signupId: string | null, newName: string) => Promise<boolean>
   onReadinessChange: (signupId: string, availability: 'not-arrived' | 'ready' | 'pause') => void
   onToggleAdvancement: (signupId: string, advances: boolean) => void
   onCreateCup: () => void
@@ -287,6 +337,8 @@ function TournamentBoard({
   onPlayMatch,
   onCorrectResult,
   onUndoResult,
+  onWalkover,
+  onPlacePlayer,
   onReadinessChange,
   onToggleAdvancement,
   onCreateCup,
@@ -541,7 +593,7 @@ function TournamentBoard({
               const isBusy = isPlaying || isRefereeing
               const availability = participant.availability ?? 'ready'
               return <li key={participant.signupId}>
-                <span><strong>{participant.playerName}</strong><small>{isPlaying ? 'Spiller nå' : isRefereeing ? 'Dømmer nå' : availability === 'not-arrived' ? 'Ikke sjekket inn' : availability === 'pause' ? 'Tar pause' : formatWaitTime(participant.readySince)}</small></span>
+                <span><strong>{participant.playerName}</strong><small>{isPlaying ? 'Spiller nå' : isRefereeing ? 'Dømmer nå' : availability === 'not-arrived' ? 'Ikke møtt' : availability === 'pause' ? 'Tar pause' : formatWaitTime(participant.readySince)}</small></span>
                 {isAdmin && <div className="tournament-readiness-actions">
                   {availability !== 'ready' && <button type="button" disabled={busy || isBusy} onClick={() => onReadinessChange(participant.signupId, 'ready')}>Klar</button>}
                   <button type="button" disabled={busy || isBusy || availability === 'pause'} aria-pressed={!isBusy && availability === 'pause'} onClick={() => onReadinessChange(participant.signupId, 'pause')}>Pause</button>
@@ -571,7 +623,7 @@ function TournamentBoard({
                 <small>{matchCourt ? `Bane ${matchCourt} · ` : ''}{playersBusy
                   ? playerRefereeing ? 'Spiller dømmer en pågående kamp' : 'Spiller opptatt på en annen bane'
                   : unavailablePlayer?.availability === 'not-arrived'
-                    ? `${unavailablePlayer.playerName} er ikke sjekket inn`
+                    ? `${unavailablePlayer.playerName} er markert som ikke møtt`
                     : unavailablePlayer?.availability === 'pause'
                       ? `${unavailablePlayer.playerName} har valgt pause`
                       : !matchCourtAvailable
@@ -599,7 +651,8 @@ function TournamentBoard({
             <td>{index + 1}</td><th scope="row">{participant.playerName}{participant.seed !== null && <small>Seed {participant.seed}</small>}</th><td>{participant.wins}</td><td>{participant.legDifference > 0 ? `+${participant.legDifference}` : participant.legDifference}</td>
             {isAdmin && tournament.cupRound === 0 && <td><input type="checkbox" aria-label={`${participant.playerName} går videre`} checked={participant.advances} disabled={!poolIsComplete || busy} onChange={(event) => onToggleAdvancement(participant.signupId, event.target.checked)} /></td>}
           </tr>)}</tbody></table></div>
-          <ul className="tournament-match-list">{poolMatches.filter((match) => match.poolNumber === poolNumber).map((match) => <TournamentMatchRow key={match.id} match={match} tournament={tournament} isAdmin={isAdmin} busy={busy} canPlayMatch={canStartQueuedMatches} canResumeMatch={canResumeMatch} onPlayMatch={onPlayMatch} onCorrectResult={onCorrectResult} onUndoResult={onUndoResult} />)}</ul>
+          {isAdmin && tournament.cupRound === 0 && <PoolAdminControls tournament={tournament} poolNumber={poolNumber} signups={signups} busy={busy} onPlacePlayer={onPlacePlayer} />}
+          <ul className="tournament-match-list">{poolMatches.filter((match) => match.poolNumber === poolNumber).map((match) => <TournamentMatchRow key={match.id} match={match} tournament={tournament} isAdmin={isAdmin} busy={busy} canPlayMatch={canStartQueuedMatches} canResumeMatch={canResumeMatch} onPlayMatch={onPlayMatch} onCorrectResult={onCorrectResult} onUndoResult={onUndoResult} onWalkover={onWalkover} />)}</ul>
         </section>
       })}
       {isAdmin && tournament.cupRound === 0 && poolsComplete && <div className="tournament-actions">
@@ -610,7 +663,7 @@ function TournamentBoard({
         <h3>Cup-oppsett<span>{tournamentFinished ? 'Ferdig' : `${getRoundLabel(tournament.cupRound, cupRoundMatches.length)} gjenstår`}</span></h3>
         {Array.from(new Set(cupMatches.map((match) => match.roundNumber))).sort((first, second) => first - second).map((round) => {
           const roundMatches = cupMatches.filter((match) => match.roundNumber === round).sort((first, second) => first.bracketPosition - second.bracketPosition)
-          return <section className="tournament-cup-round" key={round}><h4>{getRoundLabel(round, roundMatches.length)}</h4><ul className="tournament-match-list">{roundMatches.map((match) => <TournamentMatchRow key={match.id} match={match} tournament={tournament} isAdmin={isAdmin} busy={busy} canPlayMatch={canStartQueuedMatches} canResumeMatch={canResumeMatch} onPlayMatch={onPlayMatch} onCorrectResult={onCorrectResult} onUndoResult={onUndoResult} />)}</ul></section>
+          return <section className="tournament-cup-round" key={round}><h4>{getRoundLabel(round, roundMatches.length)}</h4><ul className="tournament-match-list">{roundMatches.map((match) => <TournamentMatchRow key={match.id} match={match} tournament={tournament} isAdmin={isAdmin} busy={busy} canPlayMatch={canStartQueuedMatches} canResumeMatch={canResumeMatch} onPlayMatch={onPlayMatch} onCorrectResult={onCorrectResult} onUndoResult={onUndoResult} onWalkover={onWalkover} />)}</ul></section>
         })}
         {tournamentFinished && <p className="tournament-champion">Vinner: {participantName(cupRoundMatches[0].winnerSignupId!)}</p>}
       </section>}
@@ -678,7 +731,7 @@ function TournamentBoard({
                       const score = match.playerOneSignupId === participant.signupId
                         ? `${match.playerOneLegs}–${match.playerTwoLegs}`
                         : `${match.playerTwoLegs}–${match.playerOneLegs}`
-                      return <span key={match.id}>{score}</span>
+                      return <span key={match.id}>{score}{match.walkover ? ' WO' : ''}</span>
                     })}</td>
                   })}
                   <td className="tournament-print-stat">{participant.wins}</td>
@@ -803,12 +856,15 @@ type TournamentMatchRowProps = {
   onPlayMatch: (match: TournamentMatch, courtNumber?: CourtNumber) => void
   onCorrectResult: (match: TournamentMatch, playerOneLegs: number, playerTwoLegs: number) => Promise<boolean>
   onUndoResult: (match: TournamentMatch) => Promise<boolean>
+  onWalkover: (match: TournamentMatch, winnerId: string) => Promise<boolean>
 }
 
-function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, canResumeMatch, onPlayMatch, onCorrectResult, onUndoResult }: TournamentMatchRowProps) {
+function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, canResumeMatch, onPlayMatch, onCorrectResult, onUndoResult, onWalkover }: TournamentMatchRowProps) {
   const [chosenCourt, setChosenCourt] = useState<CourtNumber | null>(null)
   const [editingResult, setEditingResult] = useState(false)
   const [confirmUndo, setConfirmUndo] = useState(false)
+  const [walkoverWinner, setWalkoverWinner] = useState('')
+  const [showWalkover, setShowWalkover] = useState(false)
   const [correctionError, setCorrectionError] = useState('')
   const [playerOneLegs, setPlayerOneLegs] = useState(String(match.playerOneLegs ?? ''))
   const [playerTwoLegs, setPlayerTwoLegs] = useState(String(match.playerTwoLegs ?? ''))
@@ -861,7 +917,7 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
   }
   return <li className="tournament-match">
     <div className="tournament-match-info"><span>{playerOne}</span><b>–</b><span>{playerTwo}</span><small>Best av {match.bestOfLegs}{match.phase === 'pool' && match.poolMeeting ? ` · ${match.poolMeeting === 2 ? 'returoppgjør' : 'første møte'}` : ''}</small><small className="tournament-referee">{refereeName ? `Dommer: ${refereeName}` : 'Dommer ikke tildelt'}</small></div>
-    {completed ? <div className="tournament-result-actions"><strong className="tournament-match-result">{match.playerOneLegs !== null && match.playerTwoLegs !== null ? `${match.playerOneLegs}–${match.playerTwoLegs}` : 'Videre på walkover'} · {tournament.participants.find((participant) => participant.signupId === match.winnerSignupId)?.playerName}</strong>
+    {completed ? <div className="tournament-result-actions"><strong className="tournament-match-result">{match.playerOneLegs !== null && match.playerTwoLegs !== null ? `${match.playerOneLegs}–${match.playerTwoLegs}${match.walkover ? ' · walkover' : ''}` : 'Videre på walkover'} · {tournament.participants.find((participant) => participant.signupId === match.winnerSignupId)?.playerName}</strong>
       {isAdmin && match.playerOneLegs !== null && match.playerTwoLegs !== null && (editingResult
         ? <form className="tournament-result-edit" onSubmit={(event) => void saveCorrection(event)}>
           <label><span>{playerOne}</span><input aria-label={`${playerOne} sine legg`} type="number" min="0" max={legsToWin} step="1" inputMode="numeric" required value={playerOneLegs} onChange={(event) => { setPlayerOneLegs(event.target.value); setCorrectionError('') }} /></label>
@@ -882,6 +938,17 @@ function TournamentMatchRow({ match, tournament, isAdmin, busy, canPlayMatch, ca
         : isAdmin && match.playerTwoSignupId && match.inProgress ? <button className="tournament-play-button" type="button" disabled={busy || !canResumeMatch} onClick={() => onPlayMatch(match)}>Fortsett kampen · {progressScore} legg</button>
         : isAdmin && match.playerTwoSignupId ? <div className="tournament-court-actions"><label className="tournament-board-select"><span>VELG BANE</span><select aria-label={`Velg bane for ${playerOne} mot ${playerTwo}`} value={matchCourt ?? ''} disabled={busy || hasUnassignedCourt} onChange={(event) => { const court = Number(event.target.value); if (isCourtNumber(court)) setChosenCourt(court) }}><option value="" disabled>Velg en ledig bane</option>{([1, 2, 3, 4, 5] as const).map((court) => <option key={court} value={court} disabled={occupiedCourts.has(court)}>Bane {court}{occupiedCourts.has(court) ? ' · opptatt' : ''}</option>)}</select></label><button className="tournament-play-button" type="button" disabled={busy || !canPlayMatch || hasUnassignedCourt || !matchCourt || occupiedCourts.has(matchCourt) || !matchPlayersReady} onClick={() => { if (matchCourt) onPlayMatch(match, matchCourt) }}>{playerRefereeing ? 'Spiller dømmer nå' : 'Spill kamp på poengtavla'}</button></div>
         : <span className="tournament-match-pending">{isAdmin && !canPlayMatch ? 'Avslutt pågående kamp først' : 'Venter på resultat'}</span>}
+    {isAdmin && !completed && !match.inProgress?.onlineMatchId && match.playerTwoSignupId && canChangeResult
+      && (match.phase === 'pool' || match.roundNumber === tournament.cupRound) && <div className="tournament-result-controls tournament-walkover-controls">
+      {showWalkover ? <div className="tournament-result-confirm">
+        <label><span>Vinner på walkover</span><select value={walkoverWinner} disabled={busy} onChange={(event) => setWalkoverWinner(event.target.value)}><option value="">Velg vinner</option><option value={match.playerOneSignupId}>{playerOne}</option><option value={match.playerTwoSignupId}>{playerTwo}</option></select></label>
+        <span>Vinneren får {legsToWin}–0 i legg.</span>
+        {match.inProgress && <span>Den pågående kampen avsluttes, og kampframdriften slettes.</span>}
+        <button type="button" disabled={busy || !walkoverWinner} onClick={() => void onWalkover(match, walkoverWinner).then((ok) => { if (ok) { setShowWalkover(false); setWalkoverWinner('') } })}>Bekreft walkover</button>
+        <button type="button" disabled={busy} onClick={() => setShowWalkover(false)}>Avbryt</button>
+      </div> : <button type="button" disabled={busy} onClick={() => setShowWalkover(true)}>Registrer walkover</button>}
+    </div>}
+    {isAdmin && match.inProgress?.onlineMatchId && <small className="tournament-match-pending">Nettkampen må avbrytes av spillerne før walkover kan registreres.</small>}
   </li>
 }
 
@@ -1582,8 +1649,16 @@ function App() {
         clubTournamentsRef.current = tournaments
         setClubTournaments(tournaments)
         if (activeTournamentMatch) {
-          const updatedCourt = tournaments.find((tournament) => tournament.eventDate === activeTournamentMatch.eventDate)
-            ?.matches.find((match) => match.id === activeTournamentMatch.matchId)?.inProgress?.courtNumber
+          const currentMatch = tournaments.find((tournament) => tournament.eventDate === activeTournamentMatch.eventDate)
+            ?.matches.find((match) => match.id === activeTournamentMatch.matchId)
+          if (currentMatch?.walkover && currentMatch.winnerSignupId) {
+            resetCurrentGame()
+            setTournamentMessage('Kampen er avsluttet med walkover av en administrator.')
+            setTournamentMessageIsError(false)
+            setAppSection('tournament')
+            return
+          }
+          const updatedCourt = currentMatch?.inProgress?.courtNumber
           if (updatedCourt) setCourtNumber(updatedCourt)
         }
       } catch (error) {
@@ -2730,9 +2805,18 @@ function App() {
     setTournamentMessage('')
     setTournamentMessageIsError(false)
     try {
-      const updatedTournament = scores
-        ? await editFinishedTournamentMatch(tournamentDate, match.id, scores.playerOneLegs, scores.playerTwoLegs)
-        : await undoFinishedTournamentMatch(tournamentDate, match.id)
+      let updatedTournament: ClubTournament
+      if (match.walkover && selectedTournament) {
+        const reset = undoTournamentWalkover(selectedTournament, match.id)
+        const corrected = scores
+          ? updateTournamentMatchResult(reset, match.id, scores.playerOneLegs, scores.playerTwoLegs)
+          : reset
+        updatedTournament = await saveTournamentChanges(selectedTournament, corrected)
+      } else {
+        updatedTournament = scores
+          ? await editFinishedTournamentMatch(tournamentDate, match.id, scores.playerOneLegs, scores.playerTwoLegs)
+          : await undoFinishedTournamentMatch(tournamentDate, match.id)
+      }
       const updatedTournaments = [...clubTournamentsRef.current.filter((item) => item.eventDate !== updatedTournament.eventDate), updatedTournament]
         .sort((first, second) => first.eventDate.localeCompare(second.eventDate))
       clubTournamentsRef.current = updatedTournaments
@@ -2742,6 +2826,66 @@ function App() {
       return true
     } catch (error) {
       showTournamentError(tournamentErrorMessage(error, 'Turneringsresultatet kunne ikke oppdateres.'))
+      return false
+    } finally {
+      setTournamentBusy(false)
+    }
+  }
+
+  async function registerTournamentWalkover(match: TournamentMatch, winnerId: string): Promise<boolean> {
+    if (!isClubAdmin || !selectedTournament || tournamentBusy) return false
+    setTournamentBusy(true)
+    setTournamentMessage('')
+    setTournamentMessageIsError(false)
+    try {
+      if (activeTournamentMatch?.eventDate === selectedTournament.eventDate && activeTournamentMatch.matchId === match.id) {
+        await tournamentProgressSaveQueue.current
+      }
+      const updated = await saveTournamentChanges(selectedTournament, setTournamentWalkover(selectedTournament, match.id, winnerId))
+      if (activeTournamentMatch?.eventDate === updated.eventDate && activeTournamentMatch.matchId === match.id) resetCurrentGame()
+      const tournaments = [...clubTournamentsRef.current.filter((item) => item.eventDate !== updated.eventDate), updated]
+        .sort((first, second) => first.eventDate.localeCompare(second.eventDate))
+      clubTournamentsRef.current = tournaments
+      setClubTournaments(tournaments)
+      setTournamentMessage('Walkover er registrert.')
+      return true
+    } catch (error) {
+      showTournamentError(error instanceof Error ? error.message : 'Walkover kunne ikke registreres.')
+      return false
+    } finally {
+      setTournamentBusy(false)
+    }
+  }
+
+  async function placePlayerInPool(poolNumber: number, signupId: string | null, newName: string): Promise<boolean> {
+    if (!isClubAdmin || !selectedTournament || tournamentBusy) return false
+    setTournamentBusy(true)
+    setTournamentMessage('')
+    setTournamentMessageIsError(false)
+    let createdSignup: ClubSignup | null = null
+    try {
+      const participant = selectedTournament.participants.find((item) => item.signupId === signupId)
+      let signup: { id: string; playerName: string } | undefined = signupId
+        ? currentTournamentSignups.find((item) => item.id === signupId)
+          ?? (participant ? { id: participant.signupId, playerName: participant.playerName } : undefined)
+        : undefined
+      if (!signupId) {
+        const created = await addAdminGuestSignup(selectedTournament.eventDate, newName)
+        createdSignup = created
+        signup = created
+        setClubSignups((current) => [...current.filter((item) => item.id !== created.id), created])
+      }
+      if (!signup) throw new Error('Spilleren ble ikke funnet. Oppdater oversikten og prøv igjen.')
+      const updated = await saveTournamentChanges(selectedTournament, placeTournamentPlayer(selectedTournament, signup, poolNumber))
+      const tournaments = [...clubTournamentsRef.current.filter((item) => item.eventDate !== updated.eventDate), updated]
+        .sort((first, second) => first.eventDate.localeCompare(second.eventDate))
+      clubTournamentsRef.current = tournaments
+      setClubTournaments(tournaments)
+      setTournamentMessage(`${signup.playerName} er lagt til i pulje ${poolNumber}.`)
+      return true
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Spilleren kunne ikke legges til i puljen.'
+      showTournamentError(createdSignup ? `${createdSignup.playerName} er påmeldt, men ble ikke lagt i puljen. Velg spilleren i listen og prøv igjen. ${message}` : message)
       return false
     } finally {
       setTournamentBusy(false)
@@ -2843,15 +2987,17 @@ function App() {
     }
   }
 
-  async function persistTournament(tournament: ClubTournament, successMessage: string) {
+  async function persistTournament(tournament: ClubTournament, successMessage: string, previous?: ClubTournament) {
     if (!isClubAdmin) return
     setTournamentBusy(true)
     setTournamentMessage('')
     setTournamentMessageIsError(false)
     try {
-      await saveClubTournament(tournament)
-      setClubTournaments((current) => [...current.filter((item) => item.eventDate !== tournament.eventDate), tournament]
-        .sort((first, second) => first.eventDate.localeCompare(second.eventDate)))
+      const saved = previous ? await saveTournamentChanges(previous, tournament) : await saveClubTournament(tournament)
+      const updatedTournaments = [...clubTournamentsRef.current.filter((item) => item.eventDate !== saved.eventDate), saved]
+        .sort((first, second) => first.eventDate.localeCompare(second.eventDate))
+      clubTournamentsRef.current = updatedTournaments
+      setClubTournaments(updatedTournaments)
       setTournamentMessage(successMessage)
     } catch (error) {
       showTournamentError(error instanceof Error ? error.message : 'Turneringen kunne ikke lagres.')
@@ -3262,7 +3408,7 @@ function App() {
     if (!isClubAdmin || !selectedTournament) return
     try {
       const advancingIds = new Set(selectedTournament.participants.filter((participant) => participant.advances).map((participant) => participant.signupId))
-      await persistTournament(setTournamentAdvancement(selectedTournament, advancingIds), 'Cup-oppsettet er laget.')
+      await persistTournament(setTournamentAdvancement(selectedTournament, advancingIds), 'Cup-oppsettet er laget.', selectedTournament)
     } catch (error) {
       showTournamentError(error instanceof Error ? error.message : 'Cup-oppsettet kunne ikke lages.')
     }
@@ -3279,7 +3425,7 @@ function App() {
       || autoCupAttemptedRef.current === selectedTournament.eventDate) return
     autoCupAttemptedRef.current = selectedTournament.eventDate
     const allIds = new Set(selectedTournament.participants.map((participant) => participant.signupId))
-    void persistTournament(setTournamentAdvancement(selectedTournament, allIds), 'Alle spillere er automatisk videre til cup.')
+    void persistTournament(setTournamentAdvancement(selectedTournament, allIds), 'Alle spillere er automatisk videre til cup.', selectedTournament)
   }, [isClubAdmin, selectedTournament, tournamentBusy])
 
   function applyCheckoutSuggestion() {
@@ -3532,6 +3678,8 @@ function App() {
             onPlayMatch={(match, assignedCourt) => void startTournamentMatch(match, undefined, assignedCourt)}
             onCorrectResult={(match, playerOneLegs, playerTwoLegs) => persistCorrectedTournamentResult(match, { playerOneLegs, playerTwoLegs })}
             onUndoResult={(match) => persistCorrectedTournamentResult(match, null)}
+            onWalkover={registerTournamentWalkover}
+            onPlacePlayer={placePlayerInPool}
             onReadinessChange={updateTournamentReadiness}
             onToggleAdvancement={toggleTournamentAdvancement}
             onCreateCup={() => void createTournamentCup()}
@@ -3583,6 +3731,8 @@ function App() {
             onPlayMatch={(match, assignedCourt) => void startTournamentMatch(match, undefined, assignedCourt)}
             onCorrectResult={(match, playerOneLegs, playerTwoLegs) => persistCorrectedTournamentResult(match, { playerOneLegs, playerTwoLegs })}
             onUndoResult={(match) => persistCorrectedTournamentResult(match, null)}
+            onWalkover={registerTournamentWalkover}
+            onPlacePlayer={placePlayerInPool}
             onReadinessChange={updateTournamentReadiness}
             onToggleAdvancement={toggleTournamentAdvancement}
             onCreateCup={() => void createTournamentCup()}

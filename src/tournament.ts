@@ -60,13 +60,15 @@ export function drawClubPools(
   const poolCount = Math.min(5, Math.ceil(signups.length / 4))
   const poolSizes = Array.from({ length: poolCount }, (_, index) =>
     Math.floor(signups.length / poolCount) + (index < signups.length % poolCount ? 1 : 0))
+  const now = new Date().toISOString()
   const participants: TournamentParticipant[] = signups.map((signup) => ({
     signupId: signup.id,
     playerName: signup.playerName,
     seed: seedRanks.get(signup.id) ?? null,
     poolNumber: null,
     advances: false,
-    availability: 'not-arrived',
+    availability: 'ready',
+    readySince: now,
   }))
   const pools = poolSizes.map((): TournamentParticipant[] => [])
   const seeded = participants.filter((participant) => participant.seed !== null)
@@ -90,7 +92,6 @@ export function drawClubPools(
   }
 
   const drawnParticipants = pools.flat()
-  const now = new Date().toISOString()
   return {
     eventDate,
     participants: drawnParticipants,
@@ -99,6 +100,54 @@ export function drawClubPools(
     createdAt: now,
     updatedAt: now,
   }
+}
+
+export function placeTournamentPlayer(
+  tournament: ClubTournament,
+  signup: { id: string; playerName: string },
+  poolNumber: number,
+): ClubTournament {
+  if (tournament.cupRound !== 0 || tournament.matches.some((match) => match.phase === 'cup')) {
+    throw new Error('Puljene kan ikke endres etter at cupen er opprettet.')
+  }
+  if (!tournament.participants.some((participant) => participant.poolNumber === poolNumber)) {
+    throw new Error('Velg en eksisterende pulje.')
+  }
+  const existing = tournament.participants.find((participant) => participant.signupId === signup.id)
+  if (existing?.poolNumber === poolNumber) throw new Error('Spilleren er allerede i denne puljen.')
+  if (existing && getBusyTournamentSignupIds(tournament).has(existing.signupId)) {
+    throw new Error('Spilleren spiller eller dømmer en pågående kamp.')
+  }
+  const previousMatches = existing
+    ? tournament.matches.filter((match) => match.phase === 'pool'
+      && (match.playerOneSignupId === existing.signupId || match.playerTwoSignupId === existing.signupId))
+    : []
+  if (previousMatches.some((match) => match.onlineResultId)) {
+    throw new Error('Spilleren kan ikke flyttes fordi en tidligere nettkamp er låst.')
+  }
+  const now = new Date().toISOString()
+  const participant: TournamentParticipant = existing
+    ? { ...existing, poolNumber, advances: false }
+    : { signupId: signup.id, playerName: signup.playerName, seed: null, poolNumber, advances: false, availability: 'ready', readySince: now }
+  const participants = [...tournament.participants.filter((item) => item.signupId !== signup.id), participant]
+  const affectedPools = new Set([poolNumber, existing?.poolNumber].filter((pool): pool is number => pool != null))
+  const unaffected = tournament.matches.filter((match) => match.phase !== 'pool' || !affectedPools.has(match.poolNumber!))
+  const previous = tournament.matches.filter((match) => match.phase === 'pool' && affectedPools.has(match.poolNumber!)
+    && !previousMatches.includes(match))
+  const desired = createPoolMatches(participants.filter((item) => item.poolNumber !== null && affectedPools.has(item.poolNumber)))
+  const sameMeeting = (first: TournamentMatch, second: TournamentMatch) =>
+    first.poolNumber === second.poolNumber
+    && (first.poolMeeting ?? 1) === (second.poolMeeting ?? 1)
+    && ((first.playerOneSignupId === second.playerOneSignupId && first.playerTwoSignupId === second.playerTwoSignupId)
+      || (first.playerOneSignupId === second.playerTwoSignupId && first.playerTwoSignupId === second.playerOneSignupId))
+  const kept = new Set<TournamentMatch>()
+  const scheduled = desired.map((match) => {
+    const old = previous.find((item) => !kept.has(item) && sameMeeting(item, match))
+    if (old) kept.add(old)
+    return old ?? match
+  })
+  const extraPlayed = previous.filter((match) => !kept.has(match) && (match.winnerSignupId || match.inProgress))
+  return { ...tournament, participants, matches: [...unaffected, ...scheduled, ...extraPlayed], updatedAt: now }
 }
 
 export function updateTournamentMatchResult(
@@ -123,9 +172,42 @@ export function updateTournamentMatchResult(
     if (candidate.id !== matchId) return candidate
     const completedMatch = { ...candidate }
     delete completedMatch.inProgress
+    delete completedMatch.walkover
     return { ...completedMatch, playerOneLegs, playerTwoLegs, winnerSignupId }
   })
   return { ...tournament, matches, updatedAt: new Date().toISOString() }
+}
+
+export function setTournamentWalkover(tournament: ClubTournament, matchId: string, winnerId: string): ClubTournament {
+  const match = tournament.matches.find((item) => item.id === matchId)
+  if (!match || !match.playerTwoSignupId || match.winnerSignupId || match.inProgress?.onlineMatchId
+    || ![match.playerOneSignupId, match.playerTwoSignupId].includes(winnerId)) {
+    throw new Error('Walkover kan ikke registreres på en avgjort kamp eller en pågående nettkamp.')
+  }
+  if ((match.phase === 'pool' && tournament.cupRound > 0)
+    || (match.phase === 'cup' && match.roundNumber !== tournament.cupRound)) {
+    throw new Error('Walkover kan bare registreres i gjeldende fase.')
+  }
+  const legsToWin = Math.floor(match.bestOfLegs / 2) + 1
+  const updated = updateTournamentMatchResult(tournament, matchId,
+    winnerId === match.playerOneSignupId ? legsToWin : 0,
+    winnerId === match.playerTwoSignupId ? legsToWin : 0)
+  return { ...updated, matches: updated.matches.map((item) => item.id === matchId ? { ...item, walkover: true } : item) }
+}
+
+export function undoTournamentWalkover(tournament: ClubTournament, matchId: string): ClubTournament {
+  const match = tournament.matches.find((item) => item.id === matchId)
+  if (!match?.walkover || !match.winnerSignupId) throw new Error('Kampen har ikke en walkover som kan angres.')
+  if ((match.phase === 'pool' && tournament.cupRound > 0)
+    || (match.phase === 'cup' && tournament.matches.some((item) => item.phase === 'cup' && item.roundNumber > match.roundNumber))) {
+    throw new Error('Resultatet kan ikke angres etter at neste cupfase er startet.')
+  }
+  return { ...tournament, matches: tournament.matches.map((item) => {
+    if (item.id !== matchId) return item
+    const reset = { ...item, playerOneLegs: null, playerTwoLegs: null, winnerSignupId: null }
+    delete reset.walkover
+    return reset
+  }), updatedAt: new Date().toISOString() }
 }
 
 export function getPoolStandings(tournament: ClubTournament, poolNumber: number) {
