@@ -345,6 +345,24 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
   }
 
   useEffect(() => {
+    if (!game || game.status !== 'active' || game.current_player !== userId || maxDarts <= 0) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (!/^[0-9]$/.test(event.key) || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+        || event.isComposing || busyRef.current || pendingVisitRef.current
+        || document.querySelector('[role="dialog"][aria-modal="true"]')
+        || (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="spinbutton"], [role="combobox"]'))) return
+      const input = [stageScoreInputRef.current, scoreInputRef.current].find((item) => item && item.getClientRects().length > 0)
+      if (!input || input.disabled) return
+      event.preventDefault()
+      input.focus({ preventScroll: true })
+      setTotal((value) => value + event.key)
+      setError('')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  })
+
+  useEffect(() => {
     if (!game || game.status !== 'active' || game.current_player !== userId || !isOnline || maxDarts <= 0) return
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== ' ' || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey

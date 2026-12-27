@@ -16,6 +16,8 @@ Pågående nettkamper vises med spillernavn og stilling under **Live**, også fo
 
 På bred skjerm fører du totalsummen direkte på tavlen. Åpne **Valg for piler og bust** under tavlen for å velge antall piler eller merke av for bust.
 
+Når det er din tur, kan du begynne å skrive poengsummen på tastaturet uten å klikke i poengfeltet først. Trykk Enter for å føre turen. Skriving i andre felt påvirkes ikke.
+
 Ved bust beholdes stillingen fra før turen. Du kan angre din siste tur før motstanderen har ført eller bekreftet sluttresultatet. Etter 42 piler hver uten utgang kaster dere mot bull og velger begge spilleren som kom nærmest. Hvis dere velger forskjellig, må valget rettes før dere kan fortsette.
 
 Når det er din tur, kan du trykke mellomrom med fokus på poengfeltet eller siden for å registrere bust umiddelbart. Turen føres som 0 poeng med valgt antall piler, og motstanderen får turen. Velg riktig antall piler først; standard er tre, eller færre hvis færre enn tre gjenstår.
