@@ -1023,6 +1023,10 @@ function countCricketMarks(visits: Visit[]): CricketMarks {
   return marks
 }
 
+function cricketMarkSymbol(marks: number): string {
+  return marks >= 3 ? '⊗' : marks === 2 ? '×' : marks === 1 ? '/' : '–'
+}
+
 function formatSavedMatchPlayers(match: SavedData['matches'][number]): string {
   if (match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell') {
     return match.players.map((player) => `${player.name}: ${player.score} ${match.gameMode === 'steinkjerduell' ? 'treff' : 'poeng'}`).join(' · ')
@@ -4067,8 +4071,9 @@ function App() {
           {gameMode === '501' && dartLimitBullOff && !winnerId && <div className="bull-trigger" role="alert"><div><span>42 PILER HVER BRUKT</span><strong>Leggen er ikke avgjort. Kast mot bull, og trykk på navnet til den som kom nærmest.</strong></div></div>}
           <div className={`game-body${showDartHistory ? '' : ' is-history-hidden'}`}>
           <div className="game-main-column">
-          <div className={`player-grid players-${players.length}`}>
+          <div className={`player-grid players-${gameMode === 'cricket' ? 1 : players.length}`}>
             {players.map((player, index) => {
+              if (gameMode === 'cricket' && player.id !== (winnerId ?? currentPlayer?.id)) return null
               const isActive = index === activePlayer && !winnerId
               const visibleLeg = winnerId ? legNumber - 1 : legNumber
               const legVisits = player.visits.filter((visit) => visit.legNumber === visibleLeg)
@@ -4089,7 +4094,7 @@ function App() {
                   {gameMode === 'cricket' ? <div className="score-display cricket-score" aria-label={`${player.score} poeng`}>{player.score}<span>POENG</span></div> : <button className="score-display score-edit-button" type="button" disabled={winnerId !== null} aria-label={`Rett poengsummen til ${player.score} for ${player.name}`} onClick={() => editPlayerScore(player)}>{player.score}<span className="score-edit-cue">{player.scoreCorrected ? 'POENGSUM RETTET' : 'TRYKK PÅ POENGSUMMEN FOR Å RETTE'}</span></button>}
                   {gameMode === 'cricket' && <div className="cricket-mark-board" aria-label={`Cricket-felt for ${player.name}`}>{CRICKET_TARGETS.map((target) => {
                     const marks = player.cricketMarks?.[target] ?? 0
-                    return <div className={`cricket-mark${marks >= 3 ? ' is-closed' : ''}`} key={target} role="img" aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong aria-hidden="true">{target === 25 ? 'BULL' : target}</strong><span aria-hidden="true">{marks >= 3 ? '⊗' : marks === 2 ? '×' : marks === 1 ? '/' : '–'}</span><small aria-hidden="true">{marks >= 3 ? 'LUKKET' : ''}</small></div>
+                    return <div className={`cricket-mark${marks >= 3 ? ' is-closed' : ''}`} key={target} role="img" aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff`}><strong aria-hidden="true">{target === 25 ? 'BULL' : target}</strong><span aria-hidden="true">{cricketMarkSymbol(marks)}</span><small aria-hidden="true">{marks >= 3 ? 'LUKKET' : ''}</small></div>
                   })}</div>}
                   <div className="legs-progress" aria-label={`${playerLegsWon} av ${legsToWin} ${roundWordPlural}`}><div>{Array.from({ length: legsToWin }, (_, legIndex) => <span key={legIndex} className={legIndex < playerLegsWon ? 'leg-pip earned' : 'leg-pip'} />)}</div><span>{playerLegsWon} / {legsToWin} {roundWordPlural.toUpperCase()}</span></div>
                   {gameMode !== 'cricket' && showPlayerStats && <div className={`player-stats${gameMode === '501' ? ' has-fastest-checkout' : ''}`} aria-label={`3-pilssnitt ${stats.average3.toFixed(1)}, ${stats.tons} 100-plussrunder, ${stats.oneEighties} 180-ere${gameMode === '501' ? `, raskeste 501-utgang ${stats.fastestCheckoutDarts === null ? 'ikke registrert' : `${stats.fastestCheckoutDarts} piler`}` : ''}`}><div><strong>{stats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div><div><strong>{(stats.first9Average ?? 0).toFixed(1)}</strong><span title="Snitt for de første 9 pilene i hver legg">FØRSTE 9</span></div><div><strong>{stats.tons}</strong><span>100+</span></div><div><strong>{stats.tons140 ?? 0}</strong><span>140+</span></div><div><strong>{stats.oneEighties}</strong><span>180</span></div><div><strong>{stats.highestVisit}</strong><span>HØYESTE</span></div><div><strong>{stats.highestCheckout || '—'}</strong><span>HØYESTE UT</span></div>{gameMode === '501' && <div><strong>{stats.fastestCheckoutDarts ?? '—'}</strong><span title="Færrest piler brukt på en 501-legg">RASK 501</span></div>}</div>}
@@ -4098,6 +4103,26 @@ function App() {
               )
             })}
           </div>
+          {gameMode === 'cricket' && <section className="cricket-opponents" aria-labelledby="cricket-opponents-title">
+            <h2 id="cricket-opponents-title">Andre spillere</h2>
+            <p>Tre treff lukker feltet. Poeng vises ved navnet.</p>
+            <table>
+              <thead><tr><th scope="col">Spiller</th><th scope="col">Poeng</th>{CRICKET_TARGETS.map((target) => <th scope="col" key={target}>{target === 25 ? 'Bull' : target}</th>)}</tr></thead>
+              <tbody>{players.filter((player) => player.id !== (winnerId ?? currentPlayer?.id)).map((player) => {
+                const playerLegsWon = teamMode
+                  ? Math.max(0, ...teamMembers(players, player).map((member) => legsWon[member.id] ?? 0))
+                  : legsWon[player.id] ?? 0
+                return <tr key={player.id}>
+                  <th scope="row">{player.name}{player.teamId && <small>Lag {player.teamId}</small>}<small>{playerLegsWon} {roundWordLower}</small></th>
+                  <td>{player.score}</td>
+                  {CRICKET_TARGETS.map((target) => {
+                    const marks = player.cricketMarks?.[target] ?? 0
+                    return <td className={marks >= 3 ? 'is-closed' : undefined} key={target}><span role="img" aria-label={`${target === 25 ? 'Bull' : target}: ${marks} av 3 treff${marks >= 3 ? ', lukket' : ''}`}>{cricketMarkSymbol(marks)}</span></td>
+                  })}
+                </tr>
+              })}</tbody>
+            </table>
+          </section>}
           {winner ? (
             <div className="winner-banner" role="status">
               <div>
