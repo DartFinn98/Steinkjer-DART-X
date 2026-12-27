@@ -3,6 +3,7 @@ import type { PlayerMatchStats, TournamentPlayerMatchStats } from './stats'
 import type { CricketDart, CricketMarks } from './cricket'
 import type { DuelScore } from './duel'
 import type { ColorPair, ScoreboardColors } from './scoreboardColors'
+import type { OnlineCareerMatch } from './careerStats'
 
 export type SavedPlayer = {
   id: string
@@ -142,6 +143,25 @@ export async function loadLiveBoards(): Promise<LiveBoard[]> {
 export type SavedData = {
   players: SavedPlayer[]
   matches: SavedMatch[]
+}
+
+export async function loadOnlineCareerMatches(userId: string): Promise<OnlineCareerMatch[]> {
+  if (!supabase) throw new Error('Supabase er ikke konfigurert.')
+  const matches: OnlineCareerMatch[] = []
+  const pageSize = 500
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('online_501_matches')
+      .select('id, player_one, player_two, winner, status, visits')
+      .eq('status', 'finished')
+      .or(`player_one.eq.${userId},player_two.eq.${userId}`)
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    if (!data) throw new Error('Nettkampstatistikken mangler i svaret fra databasen.')
+    const page = data as OnlineCareerMatch[]
+    matches.push(...page)
+    if (page.length < pageSize) return matches
+  }
 }
 
 export type ClubSignup = {

@@ -26,6 +26,8 @@ I kampen vises hvem som har tur, når stillingen sist ble oppdatert og om forbin
 
 Etter kampen vises blant annet snitt, beste tur og utganger per utgangsmulighet. Det siste er andelen turer som startet med en mulig dobbelutgang og endte i utgang; det er ikke treffprosent for individuelle dobbelpiler. Turer uten utgangsmulighet teller ikke, og ved færre enn tre piler igjen teller bare utganger som er mulige med pilene som gjenstår.
 
+Fullførte nettkamper inngår også i **Min statistikk** på kontoen din, selv om du har skjult kampen fra nettkamplisten. Turneringskamper telles når sluttresultatet er bekreftet. Knytt kontoen til spillerprofilen din for å inkludere kamper fra det vanlige kamparkivet.
+
 ## Kamera og mikrofon
 
 1. Åpne den pågående nettkampen og trykk **Slå på kamera**. Gi nettleseren tilgang til kameraet. Begge må slå på sitt eget kamera.

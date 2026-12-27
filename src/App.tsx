@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { getCheckoutHint } from './checkout'
 import { parseVisitTotal, previewVisit } from './scoreEntry'
-import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentChanges, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
+import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadOnlineCareerMatches, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentChanges, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
 import type { ClubAdmin, ClubDocument, ClubSignup, ClubTournament, PendingSyncIssue, SavedData, TournamentGameHistory, TournamentMatch, TournamentMatchProgress, TournamentGamePlayer } from './database'
 import { supabase } from './supabase'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
@@ -10,6 +10,8 @@ import { InstallAppButton } from './InstallApp'
 import { LiveBoards } from './LiveBoards'
 import type { Session } from '@supabase/supabase-js'
 import { summarizePlayer, summarizeTournamentPlayer } from './stats'
+import { summarizeCareer } from './careerStats'
+import type { OnlineCareerMatch } from './careerStats'
 import { getSeasonRanking } from './seasonRanking'
 import type { SeasonRanking } from './seasonRanking'
 import { Stein5KampGame } from './Stein5KampGame'
@@ -1087,38 +1089,6 @@ function downloadClubSignupCsv(signups: ClubSignup[], eventDate: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function summarizeCareer(matches: SavedData['matches'], playerId: string) {
-  const playerNameKey = playerId.trim().toLowerCase()
-  const appearances = matches.flatMap((match) => {
-    const player = match.players.find((candidate) => candidate.name.trim().toLowerCase() === playerNameKey)
-    return player ? [{ match, player }] : []
-  })
-  const wins = appearances.filter(({ match, player }) => {
-    if (match.winnerName === player.name) return true
-    if (!player.teamId) return false
-    const teamName = match.players
-      .filter((teammate) => teammate.teamId === player.teamId)
-      .map((teammate) => teammate.name)
-      .join(' + ')
-    return teamName !== '' && match.winnerName === teamName
-  }).length
-  const dartsThrown = appearances.reduce((total, { player }) => total + (player.dartsThrown ?? 0), 0)
-  const pointsScored = appearances.reduce((total, { player }) => total + (player.pointsScored ?? 0), 0)
-  const tons = appearances.reduce((total, { player }) => total + (player.tons ?? 0), 0)
-  const oneEighties = appearances.reduce((total, { player }) => total + (player.oneEighties ?? 0), 0)
-  const highestVisit = Math.max(0, ...appearances.map(({ player }) => player.highestVisit ?? 0))
-
-  return {
-    matches: appearances.length,
-    wins,
-    average3: dartsThrown > 0 ? (pointsScored / dartsThrown) * 3 : 0,
-    dartsThrown,
-    tons,
-    oneEighties,
-    highestVisit,
-  }
-}
-
 function formatDocumentSize(size: number): string {
   if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
@@ -1254,10 +1224,13 @@ function App() {
   const [selectedNextTournamentMatchId, setSelectedNextTournamentMatchId] = useState('')
   const [tournamentMatchMessage, setTournamentMatchMessage] = useState('')
   const [linkedPlayerId, setLinkedPlayerId] = useState<string | null>(null)
+  const [profileOwnerId, setProfileOwnerId] = useState<string | null>(null)
   const [profilePlayerId, setProfilePlayerId] = useState('')
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileSaving, setProfileSaving] = useState(false)
   const [profileMessage, setProfileMessage] = useState('')
+  const [onlineCareer, setOnlineCareer] = useState<{ userId: string; matches: OnlineCareerMatch[] } | null>(null)
+  const [onlineCareerError, setOnlineCareerError] = useState(false)
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null)
   const [profileAvatarBusy, setProfileAvatarBusy] = useState(false)
   const [scoreboardColors, setScoreboardColors] = useState<ScoreboardColors>(DEFAULT_SCOREBOARD_COLORS)
@@ -1338,8 +1311,10 @@ function App() {
     .sort((first, second) => first.localeCompare(second, 'nb'))
   const accountNameKeys = new Set(registeredPlayerNames.map((name) => name.toLocaleLowerCase('nb-NO')))
   const additionalSavedPlayers = savedData.players.filter((player) => !accountNameKeys.has(player.name.toLocaleLowerCase('nb-NO')))
-  const linkedPlayer = profilePlayers.find((player) => player.id === linkedPlayerId)
-  const careerStats = linkedPlayerId ? summarizeCareer(savedData.matches, linkedPlayerId) : null
+  const linkedPlayer = profileOwnerId === session?.user.id ? profilePlayers.find((player) => player.id === linkedPlayerId) : undefined
+  const careerStats = session && !profileLoading && profileOwnerId === session.user.id && onlineCareer?.userId === session.user.id
+    ? summarizeCareer(savedData.matches, linkedPlayerId, onlineCareer.matches, session.user.id)
+    : null
   const currentClubSignup = clubSignups.find((signup) => signup.eventDate === clubSignupDate && (
     supabase ? signup.signedUpBy === session?.user.id : signup.playerName.toLocaleLowerCase('nb-NO') === clubSignupName.trim().toLocaleLowerCase('nb-NO')
   ))
@@ -1451,16 +1426,56 @@ function App() {
     void loadLinkedPlayerProfile(session.user.id).then((profile) => {
       if (mounted) {
         setLinkedPlayerId(profile.playerId)
+        setProfileOwnerId(session.user.id)
         setProfilePlayerId(profile.playerId ?? '')
         setProfileAvatarUrl(profile.avatarUrl)
       }
     }).catch(() => {
-      if (mounted) setProfileMessage('Kunne ikke hente profilen. Kontroller at profiltabellen er satt opp i Supabase.')
+      if (mounted) {
+        setLinkedPlayerId(null)
+        setProfileOwnerId(session.user.id)
+        setProfilePlayerId('')
+        setProfileAvatarUrl(null)
+        setProfileMessage('Kunne ikke hente profilen. Kontroller at profiltabellen er satt opp i Supabase.')
+      }
     }).finally(() => {
       if (mounted) setProfileLoading(false)
     })
     return () => { mounted = false }
   }, [appSection, session])
+
+  useEffect(() => {
+    const userId = session?.user.id
+    if (appSection !== 'profile' || !supabase || !userId) return
+    const activeUserId = userId
+    let active = true
+    let polling = false
+    setOnlineCareer(null)
+    setOnlineCareerError(false)
+    async function updateOnlineCareer() {
+      if (polling) return
+      polling = true
+      try {
+        const matches = await loadOnlineCareerMatches(activeUserId)
+        if (active) {
+          setOnlineCareer({ userId: activeUserId, matches })
+          setOnlineCareerError(false)
+        }
+      } catch {
+        if (active) setOnlineCareerError(true)
+      } finally {
+        polling = false
+      }
+    }
+    void updateOnlineCareer()
+    const timer = window.setInterval(() => { void updateOnlineCareer() }, 10000)
+    window.addEventListener('focus', updateOnlineCareer)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', updateOnlineCareer)
+    }
+  }, [appSection, session?.user.id])
 
   useEffect(() => {
     const client = supabase
@@ -3778,6 +3793,7 @@ function App() {
                 setProfileMessage('')
                 void saveLinkedPlayerId(session.user.id, profilePlayerId).then(() => {
                   setLinkedPlayerId(profilePlayerId)
+                  setProfileOwnerId(session.user.id)
                   setColorsRevision((revision) => revision + 1)
                   setProfileMessage('Spillerprofilen er lagret.')
                 }).catch((error: unknown) => {
@@ -3805,14 +3821,17 @@ function App() {
               {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
               {supabase && !isOnline && <p className="profile-message">Du må være på nett for å lagre profilkoblingen eller laste opp bilde.</p>}
             </>}
-            {careerStats && linkedPlayer && <div className="career-stats" aria-label={`Samlet statistikk for ${linkedPlayer.name}`}>
+            {onlineCareerError && <p className="profile-message" role="alert">Kunne ikke oppdatere nettkampstatistikken. {careerStats ? 'Tallene kan være utdaterte.' : 'Prøver igjen automatisk.'}</p>}
+            {!careerStats && !onlineCareerError && <p role="status">Henter statistikk …</p>}
+            {careerStats && <div className="career-stats" aria-label={`Samlet statistikk for ${linkedPlayer?.name ?? 'din konto'}`}>
               <div><strong>{careerStats.matches}</strong><span>KAMPER</span></div>
               <div><strong>{careerStats.wins}</strong><span>SEIERE</span></div>
               <div><strong>{careerStats.average3.toFixed(1)}</strong><span>3-PILSSNITT</span></div>
               <div><strong>{careerStats.tons}</strong><span>100+</span></div>
               <div><strong>{careerStats.oneEighties}</strong><span>180-ERE</span></div>
               <div><strong>{careerStats.highestVisit}</strong><span>HØYESTE TUR</span></div>
-              <p>{careerStats.dartsThrown} piler registrert i kamparkivet.</p>
+              <p>{careerStats.dartsThrown} piler registrert i kamparkivet og fullførte nettkamper. Turneringskamper tas med når resultatet er bekreftet.</p>
+              {!linkedPlayerId && <p>Knytt til en spillerprofil for å inkludere kampene dine fra kamparkivet.</p>}
             </div>}
             <section className="scoreboard-color-settings" aria-labelledby="scoreboard-color-title">
               <h3 id="scoreboard-color-title">Farger på poengtavlen</h3>
