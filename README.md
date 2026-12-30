@@ -6,6 +6,8 @@ Se [brukerveiledningen for Steins 5-kamp](./docs/brukerveiledning-steins-5-kamp.
 Se [brukerveiledningen for nettkamp](./docs/brukerveiledning-nettkamp.md) for trening og turnering på nett når funksjonen er aktivert.
 
 På startsiden velger du spill på dartskiven og trykker **Fortsett** for å sette opp kampen. Du kan gå tilbake til spillvalget fra oppsettet. Innlogging, gjestespill og klubbinformasjon ligger nedenfor startsiden for besøkende som ikke er logget inn.
+
+På forsiden og i menyen viser «Online» omtrent hvor mange tilkoblinger som er på nett, inkludert gjester. Hver åpen fane eller app teller som en tilkobling, ikke nødvendigvis en unik person. Telleren bruker Supabase Realtime og viser «utilgjengelig» hvis forbindelsen ikke fungerer; ingen navn eller besøks-ID lagres.
 Appens sider bruker svart og gull fra klubblogoen, mens spillerkortene på poengtavlen beholder fargene sine. Min statistikk har en egen dekorativ dartbakgrunn uten spillerinformasjon.
 
 I Cricket vises kortet til spilleren som har tur, med feltene 20–15 og bull. Oversikten over de andre spillerne viser poeng og treff, inkludert lukkede felt. Registrer hver pil ved å trykke S, D eller T på riktig felt, eller **Bom**. Turen føres automatisk etter tre piler. Bruk **Angre siste pil** før turen er fullført, eller **Angre** for å angre en ført tur. Bull har enkel og dobbel, men ingen trippel.

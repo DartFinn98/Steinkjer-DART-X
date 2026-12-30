@@ -5,6 +5,8 @@ import { parseVisitTotal, previewVisit } from './scoreEntry'
 import { addAdminGuestSignup, addTournamentCupRound, beginGuestSession, clearLiveBoard, deleteAllClubTournaments, deleteClubDocument, deleteClubSignup, deleteClubTournament, deleteSavedMatch, deleteSavedPlayer, downloadClubDocument, editFinishedTournamentMatch, endGuestSession, finishTournamentMatch, getGuestDisplayName, loadClubAdminStatus, loadClubAdmins, loadClubDocuments, loadClubSignups, loadClubTournaments, loadLinkedPlayerProfile, loadOnlineCareerMatches, loadPublicRecentMatches, loadRegisteredPlayerNames, loadSavedData, loadScoreboardColors, loadScoreboardPlayerColors, loadScoreboardSignupColors, moveTournamentMatchCourt, publishLiveBoard, saveClubSignup, saveClubTournament, saveFinishedMatch, saveLinkedPlayerId, savePlayers, saveScoreboardColors, saveTournamentChanges, saveTournamentMatchProgress, sendMatchReport, setClubAdminRole, setTournamentPoolCourt, syncPendingChanges, undoFinishedTournamentMatch, updateClubSignup, updateTournamentParticipantAvailability, uploadClubDocument, uploadProfileAvatar } from './database'
 import type { ClubAdmin, ClubDocument, ClubSignup, ClubTournament, PendingSyncIssue, SavedData, TournamentGameHistory, TournamentMatch, TournamentMatchProgress, TournamentGamePlayer } from './database'
 import { supabase } from './supabase'
+import { watchOnlinePresence } from './onlinePresence'
+import type { OnlinePresence } from './onlinePresence'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
 import { InstallAppButton } from './InstallApp'
 import { LiveBoards } from './LiveBoards'
@@ -61,6 +63,16 @@ const navigationIcons: Record<Exclude<AppSection, 'scoreboard'>, ReactNode> = {
 
 function NavigationIcon({ section }: { section: Exclude<AppSection, 'scoreboard'> }) {
   return <svg className="topbar-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{navigationIcons[section]}</svg>
+}
+
+function OnlineConnections({ presence }: { presence: OnlinePresence }) {
+  const label = presence.status === 'connected'
+    ? `Online: ${presence.count}`
+    : presence.status === 'connecting' ? 'Online: kobler til …' : 'Online: utilgjengelig'
+  const description = presence.status === 'connected'
+    ? `Online: ${presence.count} ${presence.count === 1 ? 'åpen tilkobling' : 'åpne tilkoblinger'}`
+    : label
+  return <span className="online-connections" aria-label={description} title="Teller åpne tilkoblinger, ikke unike personer"><span className={`online-connections-dot${presence.status === 'connected' ? ' is-connected' : ''}`} aria-hidden="true" />{label}</span>
 }
 
 function getLegDartsThrown(players: Player[], legNumber: number, playerId?: string): number {
@@ -1103,6 +1115,14 @@ function isCourtNumber(value: number): value is CourtNumber {
 }
 
 function App() {
+  const [onlinePresence, setOnlinePresence] = useState<OnlinePresence>({ status: 'connecting' })
+  useEffect(() => {
+    if (!supabase) {
+      setOnlinePresence({ status: 'unavailable' })
+      return
+    }
+    return watchOnlinePresence(supabase, setOnlinePresence)
+  }, [])
   const [appSection, setAppSection] = useState<AppSection>('scoreboard')
   const [showGameSetup, setShowGameSetup] = useState(false)
   const [homeMenuOpen, setHomeMenuOpen] = useState(false)
@@ -3473,7 +3493,7 @@ function App() {
     const isPasswordReset = authMode === 'reset'
     const isPasswordUpdate = authMode === 'update-password'
     return <main className={`app-shell auth-shell site-themed${authMode === 'login' ? ' home-shell' : ''}`}>
-      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div>{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</header>
+      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div><div className="home-header-actions"><OnlineConnections presence={onlinePresence} />{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</div></header>
       {authMode === 'login' && <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => { setShowGameSetup(true); document.getElementById('innlogging')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />}
       <section className="auth-layout" id="innlogging">
         <div className="auth-copy"><p className="eyebrow">STEINKJER DART-X / KLUBB</p><h1>501<span className="title-period">.</span></h1><p className="intro">{isPasswordUpdate ? 'Velg et nytt passord for å få tilgang til klubbens poengtavle.' : isPasswordReset ? 'Skriv inn e-postadressen til kontoen din, så sender vi deg en tilbakestillingslenke.' : 'Logg inn for å se spillerlisten og kampene til klubben.'}</p></div>
@@ -3559,6 +3579,7 @@ function App() {
             {(!guestName || session) && <button className="topbar-nav-link" type="button" aria-current={appSection === 'club-evenings' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'club-evenings' ? 'scoreboard' : 'club-evenings')}><NavigationIcon section="club-evenings" />{appSection === 'club-evenings' ? 'Poengtavle' : 'Påmelding'}</button>}
             {session && isClubAdmin && <button className="topbar-nav-link" type="button" aria-current={appSection === 'admin' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'admin' ? 'scoreboard' : 'admin')}><NavigationIcon section="admin" />Administrasjon</button>}
           </div>}
+          <OnlineConnections presence={onlinePresence} />
         </nav>
         <div className="topbar-actions">
           <div className="topbar-meta">{isOnline ? <span className="live-dot" /> : <span className="offline-dot" />} {isOnline ? gameMode === 'cricket' ? 'CRICKET' : gameMode === 'steinkjerduell' ? 'STEINKJER-DUELLEN' : gameMode === 'stein5kamp' ? 'STEINS 5-KAMP' : `${gameMode} / DOBBEL UT` : 'OFFLINE'} <span className="court-indicator">BANE {courtNumber}</span>{(guestName || !supabase) && <span className="local-mode-tag">{guestName ? `GJEST: ${guestName}` : 'LOKAL MODUS'}</span>}</div>
