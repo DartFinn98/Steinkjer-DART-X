@@ -2,12 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteLiveBoard, loadLiveBoards, loadOnlineLiveBoards } from './database'
 import type { LiveBoard, OnlineLiveBoard } from './database'
 
-export function LiveBoards({ compact = false, canDelete = false }: { compact?: boolean; canDelete?: boolean }) {
+export function useLiveBoards(intervalMs: number, enabled: boolean) {
   const [boards, setBoards] = useState<LiveBoard[]>([])
   const [onlineBoards, setOnlineBoards] = useState<OnlineLiveBoard[]>([])
   const [onlineLoadError, setOnlineLoadError] = useState(false)
-  const [deletingCourt, setDeletingCourt] = useState<number | null>(null)
-  const [deleteError, setDeleteError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -22,6 +20,8 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
 
     try {
       const [next, online] = await Promise.allSettled([loadLiveBoards(), loadOnlineLiveBoards()])
+      if (next.status === 'rejected') console.error('Kunne ikke hente live-kamper:', next.reason)
+      if (online.status === 'rejected') console.error('Kunne ikke hente nettkamper:', online.reason)
       if (isMounted.current) {
         if (next.status === 'fulfilled') setBoards(next.value)
         if (online.status === 'fulfilled') setOnlineBoards(online.value)
@@ -30,15 +30,40 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
         setLoadError(next.status === 'rejected')
         setOnlineLoadError(online.status === 'rejected')
       }
-    } catch {
-      if (isMounted.current) {
-        setLoaded(true)
-        setLoadError(true)
-      }
     } finally {
       refreshInProgress.current = false
       if (isMounted.current) setRefreshing(false)
     }
+  }, [])
+
+  useEffect(() => {
+    isMounted.current = true
+    void refresh()
+    if (!enabled) return () => { isMounted.current = false }
+    const interval = window.setInterval(() => { void refresh() }, intervalMs)
+    return () => {
+      isMounted.current = false
+      window.clearInterval(interval)
+    }
+  }, [enabled, intervalMs, refresh])
+
+  return {
+    boards, onlineBoards, onlineLoadError, loaded, lastUpdated, refreshing, loadError, refresh,
+    forgetCourt: (court: number) => setBoards((current) => current.filter((item) => item.courtNumber !== court)),
+  }
+}
+
+type LiveBoardsState = ReturnType<typeof useLiveBoards>
+
+export function LiveBoards({ state, compact = false, canDelete = false }: { state: LiveBoardsState; compact?: boolean; canDelete?: boolean }) {
+  const { boards, onlineBoards, onlineLoadError, loaded, lastUpdated, refreshing, loadError, refresh, forgetCourt } = state
+  const [deletingCourt, setDeletingCourt] = useState<number | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const isMounted = useRef(true)
+
+  useEffect(() => {
+    isMounted.current = true
+    return () => { isMounted.current = false }
   }, [])
 
   async function removeBoard(board: LiveBoard) {
@@ -48,7 +73,7 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
     setDeleteError('')
     try {
       await deleteLiveBoard(board.courtNumber)
-      if (isMounted.current) setBoards((current) => current.filter((item) => item.courtNumber !== board.courtNumber))
+      if (isMounted.current) forgetCourt(board.courtNumber)
     } catch (error) {
       if (isMounted.current) setDeleteError(error instanceof Error ? error.message : 'Kunne ikke slette live-kampen.')
     } finally {
@@ -56,17 +81,7 @@ export function LiveBoards({ compact = false, canDelete = false }: { compact?: b
     }
   }
 
-  useEffect(() => {
-    isMounted.current = true
-    void refresh()
-    const interval = window.setInterval(() => { void refresh() }, 3000)
-    return () => {
-      isMounted.current = false
-      window.clearInterval(interval)
-    }
-  }, [refresh])
-
-  return <section className={compact ? 'live-boards is-compact' : 'live-boards'} aria-label="Live score" aria-busy={!loaded || refreshing}>
+  return <section id="live-kamper" className={compact ? 'live-boards is-compact' : 'live-boards'} aria-label="Live score" aria-busy={!loaded || refreshing}>
     <div className="live-boards-header">
       <div className="live-boards-heading"><p className="eyebrow"><span className="live-status-dot" aria-hidden="true" />LIVE</p><h2>Pågående kamper</h2></div>
       <div className="live-boards-controls">

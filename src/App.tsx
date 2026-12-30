@@ -9,7 +9,8 @@ import { watchOnlinePresence } from './onlinePresence'
 import type { OnlinePresence } from './onlinePresence'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
 import { InstallAppButton } from './InstallApp'
-import { LiveBoards } from './LiveBoards'
+import { LiveBoards, useLiveBoards } from './LiveBoards'
+import { getLiveStatus } from './liveStatus'
 import { FeedbackAdmin, FeedbackButton } from './Feedback'
 import { ClubChat } from './ClubChat'
 import type { Session } from '@supabase/supabase-js'
@@ -1195,6 +1196,11 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [emailReportMessage, setEmailReportMessage] = useState('')
   const [isOnline, setIsOnline] = useState(() => navigator.onLine)
+  const liveBoards = useLiveBoards(showPublicHome || authMode === 'update-password' || appSection === 'live' ? 3000 : 15000, Boolean(supabase))
+  const liveStatus = getLiveStatus(liveBoards.boards, liveBoards.onlineBoards, liveBoards.loaded, liveBoards.loadError, liveBoards.onlineLoadError)
+  const liveLabel = liveStatus.activeCount > 0
+    ? `Live, ${liveStatus.activeCount} ${liveStatus.activeCount === 1 ? 'kamp pågår' : 'kamper pågår'}${liveStatus.unavailable ? ', enkelte kamper kan ikke oppdateres' : ''}`
+    : liveStatus.unavailable ? 'Live, status kan ikke oppdateres' : 'Live'
 
   useEffect(() => {
     if (!showPublicHome || !isOnline) return
@@ -3495,7 +3501,7 @@ function App() {
     const isPasswordReset = authMode === 'reset'
     const isPasswordUpdate = authMode === 'update-password'
     return <main className={`app-shell auth-shell site-themed${authMode === 'login' ? ' home-shell' : ''}`}>
-      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div><div className="home-header-actions"><OnlineConnections presence={onlinePresence} />{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</div></header>
+      <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div><div className="home-header-actions">{liveStatus.activeCount > 0 && <a className="home-live-link" href="#live-kamper" aria-label={liveLabel}><span className="live-match-dot" aria-hidden="true" />Live</a>}<OnlineConnections presence={onlinePresence} />{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</div></header>
       {authMode === 'login' && <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => { setShowGameSetup(true); document.getElementById('innlogging')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />}
       {authMode === 'login' && <ClubChat isAdmin={false} />}
       <section className="auth-layout" id="innlogging">
@@ -3537,7 +3543,7 @@ function App() {
             : <ul>{publicMatches.map((match) => <li key={match.id}><span className="club-home-match-date">{new Intl.DateTimeFormat('nb-NO', { day: 'numeric', month: 'short' }).format(new Date(match.playedAt))}</span><span className="club-home-match-players">{match.players.length > 0 ? match.players.map((player) => `${player.name} ${match.gameMode === 'stein5kamp' || match.gameMode === 'steinkjerduell' ? player.score ?? 0 : player.legsWon}`).join(' – ') : match.winnerName}</span><strong>{match.winnerName === 'Uavgjort' ? 'Uavgjort' : `${match.winnerName} vant`}</strong></li>)}</ul>}
         </div>
       </section>
-      <LiveBoards compact />
+      <LiveBoards state={liveBoards} compact />
     </main>
   }
 
@@ -3558,10 +3564,10 @@ function App() {
           <img className="brand-logo" src="/logo.png" alt="" />
           <span>STEINKJER <span className="brand-dot">DART-X</span></span>
         </a>
-        {isGameHome && <button className="home-nav-toggle" type="button" aria-expanded={homeMenuOpen} aria-controls="main-navigation" onClick={() => setHomeMenuOpen((open) => !open)}>{homeMenuOpen ? 'Lukk meny' : 'Meny'} <span aria-hidden="true">{homeMenuOpen ? '×' : '☰'}</span></button>}
+        {isGameHome && <button className="home-nav-toggle" type="button" aria-expanded={homeMenuOpen} aria-controls="main-navigation" aria-label={liveStatus.activeCount > 0 ? `${homeMenuOpen ? 'Lukk meny' : 'Meny'}, ${liveLabel.toLocaleLowerCase('nb-NO')}` : undefined} onClick={() => setHomeMenuOpen((open) => !open)}>{homeMenuOpen ? 'Lukk meny' : 'Meny'} {liveStatus.activeCount > 0 && <span className="live-match-dot" aria-hidden="true" />}<span aria-hidden="true">{homeMenuOpen ? '×' : '☰'}</span></button>}
         <nav id="main-navigation" className={`topbar-nav${homeMenuOpen ? ' is-open' : ''}`} aria-label="Hovedmeny">
           <div className="topbar-nav-group" aria-label="Klubb">
-            <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}><NavigationIcon section="live" />Live</button>
+            <button className="topbar-nav-link" type="button" aria-current={appSection === 'live' ? 'page' : undefined} aria-label={liveLabel} title={liveStatus.unavailable ? liveLabel : undefined} onClick={() => setAppSection(appSection === 'live' ? 'scoreboard' : 'live')}><NavigationIcon section="live" />Live{liveStatus.activeCount > 0 && <span className="live-match-dot" aria-hidden="true" />}</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'players' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'players' ? 'scoreboard' : 'players')}><NavigationIcon section="players" />Spillere</button>
             <button className="topbar-nav-link" type="button" aria-current={appSection === 'x-scoore' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'x-scoore' ? 'scoreboard' : 'x-scoore')}><NavigationIcon section="x-scoore" />X-Scoore</button>
             {session && <button
@@ -3600,7 +3606,7 @@ function App() {
       ) : appSection === 'online' && session ? (
         <Online501 userId={session.user.id} boardColors={scoreboardColors.board} />
       ) : appSection === 'live' ? (
-        <LiveBoards canDelete={isClubAdmin} />
+        <LiveBoards state={liveBoards} canDelete={isClubAdmin} />
       ) : appSection === 'players' ? (
         <section className="player-directory-page">
           <div className="club-evenings-heading">
