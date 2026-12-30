@@ -10,6 +10,8 @@ import type { OnlinePresence } from './onlinePresence'
 import { exportMatchesPdf, exportTournamentPdf } from './exportPdf'
 import { InstallAppButton } from './InstallApp'
 import { LiveBoards } from './LiveBoards'
+import { FeedbackAdmin, FeedbackButton } from './Feedback'
+import { ClubChat } from './ClubChat'
 import type { Session } from '@supabase/supabase-js'
 import { summarizePlayer, summarizeTournamentPlayer } from './stats'
 import { summarizeCareer } from './careerStats'
@@ -3495,6 +3497,7 @@ function App() {
     return <main className={`app-shell auth-shell site-themed${authMode === 'login' ? ' home-shell' : ''}`}>
       <header className="topbar"><span className="brand"><img className="brand-logo" src="/logo.png" alt="" /><span>STEINKJER <span className="brand-dot">DART-X</span></span></span><div className="topbar-meta">FELLES KLUBBTAVLE</div><div className="home-header-actions"><OnlineConnections presence={onlinePresence} />{authMode === 'login' && <a className="home-login-link" href="#innlogging">Logg inn</a>}</div></header>
       {authMode === 'login' && <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => { setShowGameSetup(true); document.getElementById('innlogging')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} />}
+      {authMode === 'login' && <ClubChat isAdmin={false} />}
       <section className="auth-layout" id="innlogging">
         <div className="auth-copy"><p className="eyebrow">STEINKJER DART-X / KLUBB</p><h1>501<span className="title-period">.</span></h1><p className="intro">{isPasswordUpdate ? 'Velg et nytt passord for å få tilgang til klubbens poengtavle.' : isPasswordReset ? 'Skriv inn e-postadressen til kontoen din, så sender vi deg en tilbakestillingslenke.' : 'Logg inn for å se spillerlisten og kampene til klubben.'}</p></div>
         <form className="auth-panel" onSubmit={submitAuth}>
@@ -3525,6 +3528,7 @@ function App() {
           </dl>
           <button className="primary-button" type="button" onClick={() => document.querySelector('.guest-entry')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Prøv poengtavla som gjest <span aria-hidden="true">↗</span></button>
           <InstallAppButton />
+          <FeedbackButton />
         </div>
         <div className="club-home-results">
           <p className="eyebrow">SISTE KAMPER</p>
@@ -3579,6 +3583,7 @@ function App() {
             {(!guestName || session) && <button className="topbar-nav-link" type="button" aria-current={appSection === 'club-evenings' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'club-evenings' ? 'scoreboard' : 'club-evenings')}><NavigationIcon section="club-evenings" />{appSection === 'club-evenings' ? 'Poengtavle' : 'Påmelding'}</button>}
             {session && isClubAdmin && <button className="topbar-nav-link" type="button" aria-current={appSection === 'admin' ? 'page' : undefined} onClick={() => setAppSection(appSection === 'admin' ? 'scoreboard' : 'admin')}><NavigationIcon section="admin" />Administrasjon</button>}
           </div>}
+          <FeedbackButton />
           <OnlineConnections presence={onlinePresence} />
         </nav>
         <div className="topbar-actions">
@@ -3618,6 +3623,7 @@ function App() {
             <h1>Påmeldinger<span className="title-period">.</span></h1>
             <p className="intro">Samlet oversikt over klubbkveldene. Rett navn eller dato, fjern feilpåmeldinger og last ned deltakerlisten.</p>
           </div>
+          <FeedbackAdmin />
           <section className="admin-panel">
             <div className="admin-section-heading">
               <div><p className="eyebrow">KOMMENDE KLUBBKVELDER</p><h2>Deltakerlister</h2></div>
@@ -3951,7 +3957,7 @@ function App() {
           </section>
         </section>
       ) : isGameHome ? (
-        <GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => setShowGameSetup(true)} />
+        <><GameSelection selected={gameMode} onSelect={selectGameMode} onContinue={() => setShowGameSetup(true)} /><ClubChat initialName={guestName ?? (typeof session?.user.user_metadata?.display_name === 'string' ? session.user.user_metadata.display_name : '')} isAdmin={isClubAdmin} /></>
       ) : players.length === 0 ? (
         <section className="setup-layout">
           <div className="setup-copy">

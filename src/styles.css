@@ -41,6 +41,36 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-connections { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; color: #f7f3e7; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .online-connections-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #b7ad96; }
 .online-connections-dot.is-connected { background: #66d99a; }
+.feedback-open-button { min-height: 44px; padding: 8px 12px; border: 1px solid #b58d37; border-radius: 5px; background: #171611; color: #ffe28a; font-size: 12px; font-weight: 700; cursor: pointer; }
+.feedback-dialog { width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 20px; border: 1px solid #b58d37; border-radius: 6px; background: #171611; color: #f7f3e7; }
+.feedback-dialog::backdrop { background: #000a; }
+.feedback-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.feedback-heading h2 { margin: 0; font-size: 22px; }
+.feedback-heading button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 28px; cursor: pointer; }
+.feedback-dialog form, .feedback-dialog label { display: grid; gap: 8px; }
+.feedback-dialog form { gap: 14px; }
+.feedback-dialog input, .feedback-dialog select, .feedback-dialog textarea { width: 100%; min-width: 0; padding: 10px; font: inherit; }
+.feedback-dialog textarea { resize: vertical; }
+.feedback-dialog small { line-height: 1.5; }
+.feedback-list { display: grid; gap: 16px; padding: 0; list-style: none; }
+.feedback-list li { padding-top: 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.feedback-message { white-space: pre-wrap; }
+.club-chat-section { max-width: 760px; margin: 20px auto 28px; color: #f7f3e7; }
+.club-chat-section details { border: 1px solid #b58d37; border-radius: 8px; background: #171611; }
+.club-chat-section summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 12px 16px; font-weight: 700; cursor: pointer; }
+.club-chat-section summary span { color: #ffe28a; font-size: 13px; }
+.club-chat-content { padding: 0 16px 16px; font-size: 14px; }
+.club-chat-content > p, .club-chat-content > small { line-height: 1.5; }
+.club-chat-messages { display: grid; gap: 12px; max-height: 320px; overflow-y: auto; margin: 16px 0; padding: 0; list-style: none; }
+.club-chat-messages li { padding: 10px 12px; border: 1px solid #675a3d; border-radius: 6px; overflow-wrap: anywhere; }
+.club-chat-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.club-chat-meta time { color: #d3c7ac; font-size: 12px; }
+.club-chat-messages li p { margin: 8px 0 0; white-space: pre-wrap; }
+.club-chat-messages li button { margin-top: 8px; padding: 6px; border: 1px solid #b58d37; background: transparent; color: #ffe28a; cursor: pointer; }
+.club-chat-form, .club-chat-form label { display: grid; gap: 8px; }
+.club-chat-form { gap: 12px; margin-bottom: 12px; }
+.club-chat-form input, .club-chat-form textarea { width: 100%; min-width: 0; padding: 10px; font: inherit; }
+.club-chat-form textarea { resize: vertical; }
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .topbar-actions .sign-out-button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); background: transparent; color: var(--green); font-size: 11px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .topbar-actions .sign-out-button:hover { border-color: var(--green); background: #175c4509; }
