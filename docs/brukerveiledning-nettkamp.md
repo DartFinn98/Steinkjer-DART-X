@@ -44,7 +44,16 @@ Kamerabildene følger med mens du blar i kampen: på bred skjerm vises en liten 
 
 Video og lyd er bare for kampens to deltakere og vises ikke i Live-oversikten. Bruk en oppdatert nettleser og en HTTPS-forbindelse. Dersom dere ikke får forbindelse, kontroller kamera- og mikrofontillatelser og internettforbindelsen.
 
-## Turneringskamp
+## Egen netturnering
+
+1. Åpne **Nettkamp**, velg **Opprett netturnering**, og oppgi navn, starttid og kampformat. Alle med bekreftet konto kan opprette og melde seg på.
+2. Minst fire og høyst 32 spillere kan delta. Arrangøren starter turneringen og trekker puljene når alle er påmeldt.
+3. I puljene møter alle hverandre én gang. To kamper kan foregå samtidig i en firemannspulje når alle fire spillerne er forskjellige. Velg **Inviter til kamp** ved din kamp; motstanderen godtar under **Dine nettkamper**.
+4. Motstanderen bekrefter sluttresultatet. Med færre enn 16 deltakere går alle videre til cupen. Med 16 eller flere går de to beste fra hver pulje videre. Neste cuprunde trekkes automatisk til en vinner er kåret.
+
+Rekkefølgen i puljen bestemmes av flest seire, så leggdifferanse og deretter innbyrdes seire mellom spillere som fortsatt står likt. Ved fortsatt likhet brukes navn og deretter spiller-ID. Arrangøren kan gi walkover; en eventuell åpen kamp eller invitasjon blir da avbrutt.
+
+## Turneringskamp fra klubbkveld
 
 1. Begge må melde på seg selv til samme klubbkveld under **Påmelding**. En administrator trekker turneringen og markerer spillerne som klare.
 2. Åpne **Nettkamp**. Under **Påmelding til netturnering** bekrefter hver spiller at påmeldingen gjelder dem selv. Endres navn, dato eller konto på påmeldingen, må den bekreftes på nytt.
@@ -62,6 +71,8 @@ En pågående nettkamp kan ikke fortsettes på den vanlige turneringstavlen. Beg
 - **Fjerne en tidligere kamp:** Velg **Fjern fra listen** ved en ferdig, avbrutt eller avslått kamp. Den fjernes bare fra din liste; motstanderens liste og lagrede resultater beholdes.
 
 For å aktivere nettkamper under Live må `supabase/online_501_live.sql` installeres etter `supabase/online_501.sql`.
+
+Egne netturneringer krever i tillegg at `supabase/online_tournaments.sql` er installert etter `supabase/online_501.sql`.
 
 Kamera krever også `supabase/online_501_camera.sql`, Edge Function `online-camera-ice` og en Cloudflare TURN-nøkkel lagret som Supabase-hemmelighetene `TURN_KEY_ID` og `TURN_KEY_API_TOKEN`. Bruk private Realtime-kanaler. TURN-forbruk over leverandørens gratisgrense kan medføre kostnader; gratisgrensen er ikke en automatisk kostnadsgrense.
 

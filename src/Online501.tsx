@@ -6,6 +6,8 @@ import { summarizePlayer } from './stats'
 import { checkoutOpportunities, isNewOwnTurn } from './onlineMatchStats'
 import { supabase } from './supabase'
 import { OnlineCamera } from './OnlineCamera'
+import { OnlineTournaments } from './OnlineTournaments'
+import { errorText } from './errorText'
 
 type OnlinePlayer = { user_id: string; display_name: string }
 type TournamentSignup = { signup_id: string; event_date: string; player_name: string; confirmed: boolean }
@@ -30,6 +32,7 @@ type OnlineMatch = {
   player_one_name: string
   player_two_name: string
   tournament_event_date: string | null
+  standalone_tournament_fixture_id?: string | null
   status: 'pending' | 'active' | 'bull_off' | 'awaiting_confirmation' | 'declined' | 'cancelled' | 'finished'
   best_of_legs: number
   player_one_score: number
@@ -45,12 +48,6 @@ type OnlineMatch = {
   revision: number
   visits: OnlineVisit[]
   previous_state: object | null
-}
-
-function errorText(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') return error.message
-  return 'Ukjent feil. Prøv igjen.'
 }
 
 export function Online501({ userId, boardColors }: { userId: string; boardColors: ColorPair | null }) {
@@ -398,6 +395,10 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     {error && <p className="online-error" role="alert">{error}</p>}
     {refreshError && <p className="online-error" role="alert">{refreshError}</p>}
     {loading && <p role="status">Laster nettkamper …</p>}
+    <OnlineTournaments userId={userId} onGameInvited={(matchId) => {
+      setSelectedId(matchId)
+      void refresh().catch((reason: unknown) => setRefreshError(`Invitasjonen ble sendt, men kampene kunne ikke oppdateres: ${errorText(reason)}`))
+    }} />
     <section className="online-panel">
       <h2>Inviter til treningskamp</h2>
       <div className="online-invite">
@@ -408,7 +409,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     </section>
     <section className="online-panel">
       <h2>Dine nettkamper</h2>
-      {matches.length === 0 ? <p>Ingen invitasjoner eller kamper ennå.</p> : <ul className="online-match-list">{matches.map((item) => <li key={item.id} className="online-match-list-item"><button type="button" disabled={busy || pendingVisit !== null} aria-pressed={selectedId === item.id} onClick={() => { setSelectedId(item.id); editTotal('') }}><strong>{item.player_one_name} – {item.player_two_name}</strong><span>{item.tournament_event_date ? 'Turnering · ' : 'Trening · '}{item.status === 'pending' ? item.invited_by !== userId ? 'Invitasjon til deg' : 'Venter på svar' : item.status === 'finished' ? 'Ferdig' : item.status === 'declined' ? 'Avslått' : item.status === 'cancelled' ? 'Avbrutt' : item.status === 'awaiting_confirmation' ? 'Venter på bekreftelse' : 'Pågår'} · Best av {item.best_of_legs}</span></button>{['finished', 'cancelled', 'declined'].includes(item.status) && <button className="online-hide-match" type="button" disabled={busy || pendingVisit !== null} aria-label={`Fjern ${item.player_one_name} mot ${item.player_two_name} fra min liste`} onClick={() => {
+      {matches.length === 0 ? <p>Ingen invitasjoner eller kamper ennå.</p> : <ul className="online-match-list">{matches.map((item) => <li key={item.id} className="online-match-list-item"><button type="button" disabled={busy || pendingVisit !== null} aria-pressed={selectedId === item.id} onClick={() => { setSelectedId(item.id); editTotal('') }}><strong>{item.player_one_name} – {item.player_two_name}</strong><span>{item.tournament_event_date || item.standalone_tournament_fixture_id ? 'Turnering · ' : 'Trening · '}{item.status === 'pending' ? item.invited_by !== userId ? 'Invitasjon til deg' : 'Venter på svar' : item.status === 'finished' ? 'Ferdig' : item.status === 'declined' ? 'Avslått' : item.status === 'cancelled' ? 'Avbrutt' : item.status === 'awaiting_confirmation' ? 'Venter på bekreftelse' : 'Pågår'} · Best av {item.best_of_legs}</span></button>{['finished', 'cancelled', 'declined'].includes(item.status) && <button className="online-hide-match" type="button" disabled={busy || pendingVisit !== null} aria-label={`Fjern ${item.player_one_name} mot ${item.player_two_name} fra min liste`} onClick={() => {
         if (window.confirm('Fjerne kampen fra din liste? Motstanderen og resultater påvirkes ikke.')) {
           void act('online_501_hide_match', { target_match_id: item.id }, () => setMatches((current) => current.filter((match) => match.id !== item.id)))
         }
@@ -437,7 +438,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     </>}
     {game && <>
     <div className="online-match-heading">
-      <div className="online-match-brand"><img src="/logo.png" alt="" /><div><p className="eyebrow">STEINKJER DART-X / {game.tournament_event_date ? 'TURNERING' : 'TRENING'}</p><h1>NETTKAMP 501</h1><p>BEST AV {game.best_of_legs}</p></div></div>
+      <div className="online-match-brand"><img src="/logo.png" alt="" /><div><p className="eyebrow">STEINKJER DART-X / {game.tournament_event_date || game.standalone_tournament_fixture_id ? 'TURNERING' : 'TRENING'}</p><h1>NETTKAMP 501</h1><p>BEST AV {game.best_of_legs}</p></div></div>
       <div className="tournament-legs-score" aria-label={`Legg ${game.player_one_legs} mot ${game.player_two_legs}`}><span>LEGG</span><strong>{game.player_one_legs} <i>–</i> {game.player_two_legs}</strong></div>
       <button type="button" className="online-back-button" disabled={busy || pendingVisit !== null} onClick={() => { setSelectedId(''); clearVisit(); setError('') }}>← Tilbake til nettkamper</button>
     </div>
@@ -452,7 +453,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
     </div>
     <section className="online-panel online-match-panel" aria-label="Valgt nettkamp">
       {pendingVisit && <div role="status"><p>Turen kan allerede være lagret. Vent på oppdatering eller send den samme turen på nytt.</p><button type="button" disabled={busy} onClick={() => void act('online_501_throw', pendingVisit, clearVisit, clearPendingVisit)}>Send samme tur på nytt</button></div>}
-      {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date ? 'turneringskamp' : 'treningskamp'}. Når kampen starter, vises navn og stilling offentlig under Live.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
+      {game.status === 'pending' ? <div><h2>Invitasjon</h2><p>{game.invited_by === game.player_one ? game.player_one_name : game.player_two_name} inviterer til {game.tournament_event_date || game.standalone_tournament_fixture_id ? 'turneringskamp' : 'treningskamp'}. Når kampen starter, vises navn og stilling offentlig under Live.</p>{game.invited_by !== userId && <div className="online-actions"><button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: true })}>Godta</button><button type="button" disabled={busy} onClick={() => void act('online_501_respond', { match_id: game.id, accept_invitation: false })}>Avslå</button></div>}</div>
         : game.status === 'declined' || game.status === 'cancelled' ? <p>{game.status === 'declined' ? 'Invitasjonen ble avslått.' : 'Kampen ble avbrutt.'}</p>
           : <><div className="online-scoreboard tournament-scoreboard">
             <div className="online-stage">
@@ -516,7 +517,7 @@ export function Online501({ userId, boardColors }: { userId: string; boardColors
             </div>
             <div className="online-score-action">
             {game.status === 'finished' ? <p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant kampen.</p>
-              : game.status === 'awaiting_confirmation' ? <div><p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant. Sluttresultatet må bekreftes av motstanderen før det lagres i turneringen.</p>{game.winner !== userId && <button className="primary-button" type="button" disabled={busy} onClick={() => void act('online_501_confirm_result', { match_id: game.id, expected_revision: game.revision })}>Bekreft sluttresultatet</button>}</div>
+              : game.status === 'awaiting_confirmation' ? <div><p role="status">{game.winner === game.player_one ? game.player_one_name : game.player_two_name} vant. Sluttresultatet må bekreftes av motstanderen før det lagres i turneringen.</p>{game.winner !== userId && <button className="primary-button" type="button" disabled={busy} onClick={() => void act(game.standalone_tournament_fixture_id ? 'online_tournament_confirm_result' : 'online_501_confirm_result', { match_id: game.id, expected_revision: game.revision })}>Bekreft sluttresultatet</button>}</div>
               : game.status === 'bull_off' ? <div><p>Begge har brukt 42 piler. Kast mot bull og velg hvem som kom nærmest. Begge må velge samme spiller.</p><div className="online-actions">{([game.player_one, game.player_two]).map((id) => <button key={id} type="button" disabled={busy} aria-pressed={(userId === game.player_one ? game.player_one_bull_vote : game.player_two_bull_vote) === id} onClick={() => void act('online_501_bull_vote', { match_id: game.id, expected_revision: game.revision, selected_winner: id })}>{id === game.player_one ? game.player_one_name : game.player_two_name}</button>)}</div></div>
                 : pendingVisit ? null : game.current_player === userId ? <><form className="online-entry" onSubmit={submitVisit}>
                   <p className="eyebrow">REGISTRER POENG</p><h2>Din tur</h2>

@@ -1389,6 +1389,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid #ec6848a8; outlin
 .online-match-list .online-hide-match { flex: 0 1 auto; width: auto; min-height: 44px; align-items: center; }
 .online-match-list button[aria-pressed="true"], .online-actions button[aria-pressed="true"] { border-color: #ffe397; background: #40351b; }
 .online-match-list span { color: var(--muted); font-size: 12px; }
+.online-tournament-detail { display: grid; gap: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid #c99b38; }
+.online-tournament-detail h3, .online-tournament-detail h4, .online-tournament-detail p { margin: 0; }
+.online-tournament-group ol { display: grid; gap: 5px; padding-left: 24px; }
+.online-tournament-fixtures { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.online-tournament-fixtures li { padding: 10px; border: 1px solid #675a3d; overflow-wrap: anywhere; }
+.online-tournament-fixtures .online-actions { margin-top: 8px; }
+.online-tournament-fixtures details button { min-height: 44px; margin: 4px; padding: 8px; }
 .online-page:not(.has-selected-match) {
   max-width: 1200px;
   padding: clamp(20px, 4vw, 48px);
